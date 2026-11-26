@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}Calendario{% endblock %}
+{% block heading %}Calendario inteligente{% endblock %}
+{% block subheading %}{{ month_name }} {{ year }} · compromisos por día (lunes a viernes){% endblock %}
+
+{% block content %}
+<div class="row between mt">
+  <div class="legend">
+    <span><span class="dot cat-diaria"></span>Diaria</span>
+    <span><span class="dot cat-semanal"></span>Semanal</span>
+    <span><span class="dot cat-mensual"></span>Mensual</span>
+    <span><span class="dot cat-cierre"></span>Cierre de costos</span>
+    <span><span class="dot cat-recordatorio"></span>Recordatorio</span>
+    <span><span class="dot cat-matricula"></span>Matrícula</span>
+  </div>
+  <div class="row">
+    <a class="btn sm" href="/calendario?year={{ prev_year }}&month={{ prev_month }}">← Mes anterior</a>
+    <a class="btn sm" href="/calendario">Hoy</a>
+    <a class="btn sm" href="/calendario?year={{ next_year }}&month={{ next_month }}">Mes siguiente →</a>
+    <a class="btn sm primary" href="/calendario/html?year={{ year }}&month={{ month }}"
+       target="_blank" rel="noopener" title="Abrir el calendario en una pestaña nueva (HTML)">Ver en HTML</a>
+  </div>
+</div>
+
+<div class="card glass mt">
+  <div class="cal-grid">
+    {% for d in ['Lunes','Martes','Miércoles','Jueves','Viernes'] %}
+    <div class="cal-head">{{ d }}</div>
+    {% endfor %}
+    {% for week in weeks %}
+      {% for cell in week %}
+        {% if cell %}
+        <div class="cal-cell {{ 'today' if cell.is_today else '' }}">
+          <div class="cal-day">{{ cell.day }}
+            {% if cell.holiday %}<span class="holi">{{ cell.holiday }}</span>{% endif %}
+          </div>
+          {% for ev in cell.events %}
+          <div class="cal-ev cat-{{ ev.category.value }}"
+               data-title="{{ ev.title }}"
+               data-date="{{ ev.event_date.strftime('%d/%m/%Y') }}"
+               data-time="{{ ev.event_time.strftime('%H:%M') if ev.event_time else '' }}"
+               data-cat="{{ category_labels[ev.category.value] }}"
+               data-desc="{{ ev.description }}">
+            {% if ev.event_time %}<span class="cal-time">{{ ev.event_time.strftime('%H:%M') }}</span>{% endif %}
+            {{ ev.title }}
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="cal-cell empty"></div>
+        {% endif %}
+      {% endfor %}
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var backdrop = null;
+
+  function openDetail(ev) {
+    var title = ev.getAttribute("data-title") || "";
+    var date = ev.getAttribute("data-date") || "";
+    var time = ev.getAttribute("data-time") || "";
+    var cat = ev.getAttribute("data-cat") || "";
+    var desc = ev.getAttribute("data-desc") || "";
+
+    backdrop = document.createElement("div");
+    backdrop.className = "modal-backdrop open";
+    backdrop.setAttribute("role", "dialog");
+    backdrop.setAttribute("aria-modal", "true");
+
+    var modal = document.createElement("div");
+    modal.className = "modal";
+
+    var head = document.createElement("div");
+    head.className = "modal-head";
+    var h = document.createElement("h3");
+    h.textContent = title;
+    var close = document.createElement("button");
+    close.className = "modal-close";
+    close.type = "button";
+    close.setAttribute("aria-label", "Cerrar");
+    close.textContent = "×";
+    head.appendChild(h);
+    head.appendChild(close);
+
+    var body = document.createElement("div");
+    body.className = "modal-body ev-detail";
+
+    function row(label, value) {
+      var wrap = document.createElement("div");
+      wrap.className = "ev-row";
+      var lab = document.createElement("div");
+      lab.className = "ev-label";
+      lab.textContent = label;
+      var val = document.createElement("div");
+      val.className = "ev-value";
+      val.textContent = value || "—";
+      wrap.appendChild(lab);
+      wrap.appendChild(val);
+      return wrap;
+    }
+
+    body.appendChild(row("Fecha", date));
+    body.appendChild(row("Hora", time));
+    body.appendChild(row("Categoría", cat));
+    var dRow = row("Descripción", desc);
+    dRow.querySelector(".ev-value").style.whiteSpace = "pre-wrap";
+    body.appendChild(dRow);
+
+    modal.appendChild(head);
+    modal.appendChild(body);
+    backdrop.appendChild(modal);
+    document.body.appendChild(backdrop);
+
+    function closeModal() {
+      backdrop.classList.remove("open");
+      document.removeEventListener("keydown", onKey);
+      setTimeout(function () { if (backdrop && backdrop.parentNode) backdrop.remove(); }, 200);
+    }
+    function onKey(e) { if (e.key === "Escape") closeModal(); }
+
+    close.addEventListener("click", closeModal);
+    backdrop.addEventListener("click", function (e) { if (e.target === backdrop) closeModal(); });
+    document.addEventListener("keydown", onKey);
+  }
+
+  document.querySelectorAll(".cal-ev").forEach(function (el) {
+    el.addEventListener("click", function () { openDetail(el); });
+  });
+})();
+</script>
+{% endblock %}

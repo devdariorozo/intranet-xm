@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% import 'partials/icons.html' as icons %}
+{% block title %}Roles y permisos{% endblock %}
+{% block heading %}Roles y permisos{% endblock %}
+{% block subheading %}Qué puede ver y hacer cada rol, módulo por módulo. Los cambios aplican con un refresh.{% endblock %}
+
+{% block content %}
+{% set es_base = (not creando) and roles[sel].base %}
+{% set es_super = (not creando) and roles[sel].nivel == 1 %}
+<div class="grid mt roles-layout">
+  {# --- Lista de roles --- #}
+  <div class="card glass">
+    <div class="row between" style="align-items:center;">
+      <h3 style="margin:0;">Roles</h3>
+      {% if 'admin_roles:crear' in perms %}
+      <a class="btn primary sm" href="/admin/roles?nuevo=1">{{ icons.icon('plus', 16) }} Nuevo rol</a>
+      {% endif %}
+    </div>
+    <ul class="roles-list mt">
+      {% if creando %}
+      <li><span class="role-item active"><b>Nuevo rol</b><span class="muted" style="font-size:.75rem;">sin guardar</span></span></li>
+      {% endif %}
+      {% for c in visibles %}
+      <li>
+        <a href="/admin/roles?rol={{ c }}" class="role-item {{ 'active' if c == sel }}" {{ 'aria-current=page' if c == sel }}>
+          <b>{{ roles[c].nombre }}</b>
+          <span class="muted" style="font-size:.75rem;">{{ usuarios[c] }} usuario(s){{ ' · base' if roles[c].base }}{{ ' · tu rol' if c == user.rol_id }}</span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  {# --- Crear o editar: datos del rol + matriz, en un solo formulario --- #}
+  <div class="card glass">
+    <form method="post" id="perm-form"
+          action="{{ '/admin/roles/crear' if creando else '/admin/roles/' ~ roles[sel].id ~ '/permisos' }}">
+      <div class="row between" style="align-items:flex-start; gap:1rem; flex-wrap:wrap;">
+        <div style="flex:1; min-width:16rem;">
+          {% if creando or (editable and not es_base) %}
+          <div class="field" style="max-width:28rem;"><label for="rol-nombre">Nombre del rol <span class="req" aria-hidden="true">*</span></label>
+            <input id="rol-nombre" name="nombre" required maxlength="80" placeholder="Ej. Coordinador"
+                   value="{{ '' if creando else roles[sel].nombre }}" {{ 'autofocus' if creando }}>
+</div>
+          {% else %}
+          <h3 style="margin:0;">{{ roles[sel].nombre }}{% if es_base %} <span class="muted" style="font-size:.8rem;">· rol base</span>{% endif %}</h3>
+          {% endif %}
+        </div>
+        {% if not creando and editable and not es_base and 'admin_roles:eliminar' in perms %}
+        <button class="btn sm danger" type="submit" formaction="/admin/roles/{{ roles[sel].id }}/borrar" formnovalidate
+                data-confirm="¿Eliminar el rol “{{ roles[sel].nombre }}” y sus permisos? Solo es posible si ningún usuario lo tiene. No se puede deshacer."
+                data-confirm-ok="Eliminar rol" data-confirm-danger>{{ icons.icon('trash', 16) }} Eliminar rol</button>
+        {% endif %}
+      </div>
+
+      {% if es_super %}
+      <p class="muted">El Superadministrador tiene siempre todos los permisos y no se edita.</p>
+      {% elif not editable %}
+      <p class="muted">Es tu propio rol: no puedes cambiar sus permisos.</p>
+      {% elif es_base %}
+      <p class="muted" style="font-size:.8rem;">Rol base: su nombre no cambia; sus permisos sí.</p>
+      {% elif creando %}
+      <p class="muted" style="font-size:.8rem;">Marca lo que podrá ver y hacer y pulsa <b>Crear rol</b>: se crea con esa configuración en un solo paso.</p>
+      {% endif %}
+
+      <div class="table-wrap"><table class="perm-table">
+        <thead><tr><th>Módulo</th><th class="c">Todo</th>{% for a in acciones %}<th class="c">{{ accion_label[a] }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {# Solo se muestra lo que quien edita tiene: todo lo visible lo puede asignar. #}
+        {% for g in grupos %}
+          {% set del_grupo = [] %}
+          {% for m in modulos if m.grupo == g %}{% for a in m.acciones if (m.codigo ~ ':' ~ a) in mis_perms %}{% if loop.first %}{% set _ = del_grupo.append(m) %}{% endif %}{% endfor %}{% endfor %}
+          {% if del_grupo %}
+          <tr class="grp"><td colspan="{{ 2 + acciones|length }}">{{ g }}</td></tr>
+          {% endif %}
+          {% set codigos = del_grupo | map(attribute='codigo') | list %}
+          {% for m in del_grupo %}
+          {% set fila_editable = editable and not es_super %}
+          <tr data-mod="{{ m.codigo }}">
+            <td{% if m.padre and m.padre in codigos %} class="sub-mod"{% endif %}><b>{{ m.matriz or m.nombre }}</b><br><span class="muted" style="font-size:.74rem;">{{ m.descripcion }}</span></td>
+            <td class="c"><input type="checkbox" class="todo" aria-label="Todo en {{ m.nombre }}" {{ 'disabled' if not fila_editable }}></td>
+            {% for a in acciones %}
+            <td class="c">
+              {% set key = m.codigo ~ ':' ~ a %}
+              {% if a in m.acciones and key in mis_perms %}
+              <input type="checkbox" class="acc" data-acc="{{ a }}" name="perm" value="{{ key }}"
+                     aria-label="{{ accion_label[a] }} en {{ m.nombre }}"
+                     {{ 'checked' if (key in sel_perms or es_super) }}
+                     {{ 'disabled' if not fila_editable }}>
+              {% else %}<span class="muted" aria-hidden="true">—</span>{% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        {% endfor %}
+        </tbody>
+      </table></div>
+
+      {% if editable and not es_super %}
+      <div class="aviso-form mt" id="rol-sin-permisos" role="status" hidden>
+        {{ icons.icon('alert', 16) }}<span>Marca al menos un permiso para {{ 'crear' if creando else 'guardar' }} el rol.</span>
+      </div>
+      <div class="row mt" style="gap:.6rem; flex-wrap:wrap; align-items:center;">
+        <button class="btn primary" type="submit" id="rol-guardar">{{ 'Crear rol' if creando else 'Guardar cambios' }}</button>
+        {% if creando %}<a class="btn" href="/admin/roles">Cancelar</a>{% endif %}
+        <span class="muted" style="font-size:.78rem;">Crear, editar o eliminar incluyen ver. Configuración tiene un permiso por card: Aplicación, Correo (SMTP), Correo diario, Archivos adjuntos, Límites de uso e Inteligencia artificial.</span>
+      </div>
+      {% endif %}
+    </form>
+  </div>
+</div>
+<style>
+  .roles-layout { grid-template-columns: minmax(230px, 1fr) 3fr; }
+  @media (max-width: 860px) { .roles-layout { grid-template-columns: 1fr; } }
+  .roles-list { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:4px; }
+  .role-item { display:flex; flex-direction:column; padding:.45rem .6rem; border-radius:var(--radius-sm); text-decoration:none; color:inherit; border:1px solid transparent; }
+  .role-item.active, a.role-item:hover { border-color: var(--line); background: color-mix(in srgb, var(--brand) 8%, transparent); }
+  .perm-table td.c, .perm-table th.c { text-align:center; width:4.2rem; }
+  .perm-table tr.grp td { font-size:.72rem; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-faint); padding-top:.8rem; }
+  .perm-table input[type=checkbox] { width:1.05rem; height:1.05rem; cursor:pointer; }
+</style>
+<script>
+  // "Todo" marca o quita todas las acciones del módulo. Marcar crear/editar/eliminar
+  // marca "ver"; quitar "ver" quita las demás. El servidor aplica la misma regla.
+  (function () {
+    document.querySelectorAll("#perm-form tr[data-mod]").forEach(function (row) {
+      var todo = row.querySelector(".todo");
+      var accs = Array.prototype.slice.call(row.querySelectorAll(".acc"));
+      var usable = accs.filter(function (b) { return !b.disabled; });
+      var ver = row.querySelector('.acc[data-acc="ver"]');
+      function sync() {
+        var n = accs.filter(function (b) { return b.checked; }).length;
+        todo.checked = n === accs.length && n > 0;
+        todo.indeterminate = n > 0 && n < accs.length;
+      }
+      if (!usable.length) todo.disabled = true;
+      todo.addEventListener("change", function () {
+        usable.forEach(function (b) { b.checked = todo.checked; });
+        sync();
+      });
+      accs.forEach(function (b) {
+        b.addEventListener("change", function () {
+          if (b !== ver && b.checked && ver && !ver.disabled) ver.checked = true;
+          if (b === ver && !b.checked) usable.forEach(function (o) { o.checked = false; });
+          sync();
+        });
+      });
+      sync();
+    });
+    // Un rol sin permisos no sirve: el botón se activa con al menos uno marcado
+    // (el servidor también lo exige).
+    var form = document.getElementById("perm-form"), btn = document.getElementById("rol-guardar"),
+        aviso = document.getElementById("rol-sin-permisos");
+    if (form && btn) {
+      function revisar() {
+        var alguno = form.querySelectorAll(".acc:checked").length > 0;
+        btn.disabled = !alguno;
+        btn.title = alguno ? "" : "Marca al menos un permiso";
+        if (aviso) aviso.hidden = alguno;
+      }
+      form.addEventListener("change", revisar);
+      revisar();
+    }
+  })();
+</script>
+{% endblock %}

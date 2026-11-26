@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Mi perfil{% endblock %}
+{% block heading %}Mi perfil{% endblock %}
+{% block subheading %}Foto, datos y contraseña{% endblock %}
+
+{% block content %}
+<div class="grid cols-2 mt">
+  <div class="card glass">
+    <h3>Foto de perfil</h3>
+    <div class="row" style="align-items:center; gap:1.2rem;">
+      {% if user.avatar_path %}
+      <img class="avatar-lg" src="{{ user.avatar_path }}" alt="Foto de perfil"
+           onerror="this.hidden=true; this.nextElementSibling.hidden=false;">
+      <div class="avatar-lg ph" hidden>{{ (user.full_name or user.email)[:2] | upper }}</div>
+      {% else %}
+      <div class="avatar-lg ph">{{ (user.full_name or user.email)[:2] | upper }}</div>
+      {% endif %}
+      <form method="post" action="/perfil/avatar" enctype="multipart/form-data" style="flex:1;">
+        <div class="field"><label>Nueva foto (JPG/PNG/WebP, máx 5 MB)</label><input name="image" type="file" accept="image/*"></div>
+        <div class="row">
+          <button class="btn primary sm" type="submit">Subir foto</button>
+          {% if user.avatar_path %}<button class="btn sm danger" type="submit" name="remove" value="1" data-confirm="¿Quitar tu foto de perfil?" data-confirm-ok="Quitar foto" data-confirm-danger>Quitar</button>{% endif %}
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card glass">
+    <h3>Mis datos</h3>
+    <form method="post" action="/perfil">
+      <div class="field"><label>Correo</label><input value="{{ user.email }}" disabled></div>
+      <div class="field"><label>Nombre completo</label><input name="full_name" value="{{ user.full_name }}"></div>
+      <div class="field"><label for="rol-operativo">Rol operativo</label>
+        <input id="rol-operativo" value="{{ (user.operative_role.value if user.operative_role.value is defined else user.operative_role)|capitalize }}" disabled>
+        <span class="muted" style="font-size:.74rem;">Lo asigna quien administra usuarios (Administración → Usuarios).</span>
+      </div>
+      <button class="btn primary sm" type="submit">Guardar cambios</button>
+    </form>
+  </div>
+</div>
+
+<div class="card mt" style="max-width:520px;">
+  <h3>Cambiar contraseña</h3>
+  <form method="post" action="/perfil/password">
+    <div class="field"><label for="pass-actual">Contraseña actual</label><input id="pass-actual" name="current" type="password" required autocomplete="current-password"></div>
+    <div class="field"><label for="pass-nueva">Nueva contraseña</label><input id="pass-nueva" name="new" type="password" required autocomplete="new-password" data-password></div>
+    <div class="field"><label for="pass-confirma">Confirmar nueva contraseña</label><input id="pass-confirma" name="confirm" type="password" required autocomplete="new-password" data-password-confirm="pass-nueva"></div>
+    <button class="btn primary sm" type="submit">Actualizar contraseña</button>
+  </form>
+</div>
+{% endblock %}

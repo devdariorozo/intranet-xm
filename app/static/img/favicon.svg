@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 0 48 74" width="48" height="74">
+  <!-- Mascota del menú lateral (base.html, .side-mascot) con los colores de marca fijos -->
+  <line x1="32" y1="10" x2="32" y2="4" stroke="#9e1b22" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="32" cy="3" r="3" fill="#ca272e"/>
+  <rect x="12" y="10" width="40" height="28" rx="10" fill="#ffffff" stroke="#9e1b22" stroke-width="2.5"/>
+  <circle cx="25" cy="24" r="4" fill="#1c1b1b"/>
+  <circle cx="39" cy="24" r="4" fill="#1c1b1b"/>
+  <path d="M26 33 h12" stroke="#8a8180" stroke-width="2" stroke-linecap="round"/>
+  <rect x="16" y="42" width="32" height="18" rx="7" fill="#ca272e"/>
+  <circle cx="32" cy="51" r="3" fill="#e0474d"/>
+  <rect x="12" y="44" width="5" height="13" rx="2.5" fill="#9e1b22"/>
+  <circle cx="14.5" cy="58" r="3.5" fill="#e0474d"/>
+  <rect x="47" y="44" width="5" height="13" rx="2.5" fill="#9e1b22"/>
+  <circle cx="49.5" cy="58" r="3.5" fill="#e0474d"/>
+  <rect x="22" y="60" width="7" height="10" rx="3" fill="#9e1b22"/>
+  <rect x="35" y="60" width="7" height="10" rx="3" fill="#9e1b22"/>
+</svg>

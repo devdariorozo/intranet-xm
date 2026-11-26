@@ -1,0 +1,311 @@
+{% extends "base.html" %}
+{% block title %}Configuración{% endblock %}
+{% block heading %}Configuración{% endblock %}
+{% block subheading %}Aplicación, correo e inteligencia artificial (guardados en la base de datos, aplican sin reiniciar){% endblock %}
+
+{% block content %}
+  {% if p_app_ver %}
+  <form method="post" action="/admin/configuracion" class="card glass mt" id="aplicacion">
+    <h3 style="margin-top:0;">Aplicación</h3>
+    <fieldset class="cfg-campos" {{ 'disabled' if not p_app_edit }}>
+    <div class="grid cols-3">
+    {% set env = (cfg.app_env or '')|lower %}
+    {% set env = 'development' if env in ('development', 'dev', 'local') else ('qa' if env in ('qa', 'quality') else 'production') %}
+    <div class="field"><label>Entorno</label>
+      <select name="app_env">
+        <option value="development" {{ 'selected' if env == 'development' }}>Local (equipo del desarrollador)</option>
+        <option value="qa" {{ 'selected' if env == 'qa' }}>Calidad (QA)</option>
+        <option value="production" {{ 'selected' if env == 'production' }}>Producción</option>
+      </select>
+      <span class="muted" style="font-size:.76rem;">Calidad y Producción funcionan igual: sesión solo por HTTPS, errores técnicos solo en Logs, sin modelo local de IA.
+        Local permite HTTP (localhost). No pongas Local en un servidor.</span>
+    </div>
+    <div class="field"><label>Nombre de la app</label>
+      <input name="app_name" value="{{ cfg.app_name }}"></div>
+    <div class="field"><label>URL base (enlaces en correos)</label>
+      <input name="base_url" value="{{ cfg.base_url }}"></div>
+    </div>
+    <fieldset class="cfg-grupo">
+      <legend>Bloqueo de inicio de sesión</legend>
+      <div class="grid cols-3">
+      <div class="field"><label for="app-intentos">Intentos fallidos permitidos</label>
+        <div class="affix"><input id="app-intentos" name="login_intentos_max" data-num="int" inputmode="numeric" value="{{ cfg.login_intentos_max }}"><span>intentos</span></div>
+        <span class="muted" style="font-size:.76rem;">Seguidos, por cuenta (3 a 20). Al superarlos la cuenta se bloquea, incluso con la contraseña correcta.</span></div>
+      <div class="field"><label for="app-bloqueo">Minutos de bloqueo</label>
+        <div class="affix"><input id="app-bloqueo" name="login_bloqueo_minutos" data-num="int" inputmode="numeric" value="{{ cfg.login_bloqueo_minutos|int|miles }}"><span>minutos</span></div>
+        <span class="muted" style="font-size:.76rem;">1 a 1.440 (24 h). Se desbloquea sola al vencer o desde Usuarios → Desbloquear.</span></div>
+      </div>
+    </fieldset>
+    </fieldset>
+    {% if p_app_edit %}<div class="row"><button class="btn primary sm" type="submit">Guardar aplicación</button></div>
+    {% else %}<p class="muted" style="font-size:.78rem;">Solo lectura: tu rol puede ver esta configuración, no cambiarla.</p>{% endif %}
+  </form>
+  {% endif %}
+
+  {% if p_correo_edit %}
+  <form method="post" action="/admin/configuracion/correo" class="card glass mt" id="correo">
+    <h3 style="margin-top:0;">Correo (SMTP)</h3>
+    <p class="muted cfg-nota">Cuenta con la que salen el mailing, el correo diario y las notificaciones. Todo queda guardado en la base.</p>
+    <div class="grid cols-3">
+    <fieldset class="cfg-grupo">
+      <legend>Servidor</legend>
+      <div class="field"><label for="smtp-provider">Plantilla</label>
+        <select name="smtp_provider" id="smtp-provider">
+          <option value="custom" {{ 'selected' if cfg.smtp_provider in ('custom', 'auto', '') }}>Personalizado</option>
+          {% for key, label in smtp_providers if key not in ('auto', 'custom') %}
+          <option value="{{ key }}" {{ 'selected' if cfg.smtp_provider == key }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <span class="muted cfg-ayuda">Elegirla rellena servidor, puerto y seguridad; puedes ajustarlos.</span></div>
+      <div>
+        <div class="field"><label for="smtp-host">Servidor SMTP</label>
+          <input id="smtp-host" name="smtp_host" value="{{ cfg.smtp_host }}" placeholder="smtp.dominio.com" autocomplete="off"></div>
+        <div class="field"><label for="smtp-port">Puerto</label>
+          <input id="smtp-port" name="smtp_port" inputmode="numeric" value="{{ cfg.smtp_port }}" placeholder="587"></div>
+        <div class="field"><label for="smtp-sec">Seguridad</label>
+          <select id="smtp-sec" name="smtp_security">
+            <option value="starttls" {{ 'selected' if cfg.smtp_security == 'starttls' }}>STARTTLS (587)</option>
+            <option value="ssl" {{ 'selected' if cfg.smtp_security == 'ssl' }}>SSL/TLS (465)</option>
+            <option value="plain" {{ 'selected' if cfg.smtp_security == 'plain' }}>Sin cifrado (no recomendado)</option>
+          </select></div>
+      </div>
+    </fieldset>
+    <fieldset class="cfg-grupo">
+      <legend>Cuenta</legend>
+      <div class="field"><label for="smtp-user">Usuario (correo con el que inicia sesión)</label>
+        <input id="smtp-user" name="smtp_user" type="email" value="{{ cfg.smtp_user }}" placeholder="tucuenta@dominio.com" autocomplete="off"></div>
+      <div class="field"><label for="smtp-pass">Contraseña {% if cfg.smtp_password %}<span class="muted" id="smtp-pass-guardada">— configurada; vacío = conservarla</span>{% endif %}</label>
+        <input id="smtp-pass" name="smtp_password" type="password" autocomplete="new-password" data-guardada="{{ '1' if cfg.smtp_password else '' }}"
+               placeholder="{{ '••••••••' if cfg.smtp_password else 'contraseña de la cuenta' }}">
+        <span class="muted cfg-ayuda">En Gmail y Outlook, una <b>contraseña de aplicación</b>.</span>
+        <span class="field-err" id="smtp-pass-aviso" hidden>Cambiaste el servidor o el usuario: escribe la contraseña de esa cuenta.</span></div>
+      <p class="field-err" id="smtp-prov-aviso" hidden>Cambiaste de proveedor: escribe la cuenta, la contraseña y el remitente del nuevo proveedor.</p>
+    </fieldset>
+    <fieldset class="cfg-grupo">
+      <legend>Remitente</legend>
+      <div>
+        <div class="field"><label for="smtp-from-name">Nombre visible</label>
+          <input id="smtp-from-name" name="smtp_from_name" value="{{ cfg.smtp_from_name }}" placeholder="{{ cfg.app_name }}" maxlength="120"></div>
+        <div class="field"><label for="smtp-from">Correo remitente <span class="muted">— vacío = el usuario</span></label>
+          <input id="smtp-from" name="smtp_from" type="email" value="{{ cfg.smtp_from }}" placeholder="{{ cfg.smtp_user or 'usuario@dominio.com' }}"></div>
+      </div>
+      <div class="field"><label for="smtp-reply">Responder a <span class="muted">— opcional</span></label>
+        <input id="smtp-reply" name="smtp_reply_to" type="email" value="{{ cfg.smtp_reply_to }}" placeholder="a dónde llegan las respuestas">
+        <span class="muted cfg-ayuda">El correo remitente debe ser la misma cuenta (o un alias autorizado): si no, los filtros lo marcan como suplantación.</span></div>
+    </fieldset>
+    </div>
+    <div class="row">
+      <button class="btn primary sm" type="submit">Guardar correo</button>
+      <button class="btn sm" type="submit" formaction="/admin/configuracion/correo/probar" formnovalidate
+              title="Inicia sesión en el servidor con lo guardado, sin enviar correos">Probar conexión</button>
+    </div>
+  </form>
+  {% elif p_correo_ver %}
+  <div class="card glass mt" id="correo">
+    <h3 style="margin-top:0;">Correo (SMTP)</h3>
+    <p class="muted" style="font-size:.85rem;">{{ ('Configurado: ' ~ cfg.smtp_user ~ ' · ' ~ cfg.smtp_host ~ ':' ~ cfg.smtp_port ~ ' (' ~ cfg.smtp_security|upper ~ ')') if cfg.smtp_user else 'Sin configurar' }}.
+      Solo lectura: tu rol puede ver esta configuración, no cambiarla.</p>
+  </div>
+  {% endif %}
+
+{% if p_cd_ver %}
+<div class="card glass mt" id="correo-diario">
+  <h3 style="margin-top:0;">Correo diario</h3>
+  <p class="muted cfg-nota">Resumen automático de los hitos del día, de lunes a viernes. Sale con la cuenta de Correo (SMTP) y solo si ese día hay hitos.
+    Para probarlo sin esperar: Calendario y mailing → Probar correo diario ahora.</p>
+  {% include "partials/correo_diario.html" %}
+</div>
+{% endif %}
+
+{% if p_adj_ver %}
+<form method="post" action="/admin/configuracion/adjuntos" class="card glass mt" id="adjuntos">
+  <h3 style="margin-top:0;">Archivos adjuntos</h3>
+  <p class="muted cfg-nota">Qué tipos de archivo y cuánto peso se aceptan en cada parte del sistema. Tipos: extensiones separadas por coma.
+    El asistente y la base de conocimiento solo admiten lo que la app sabe leer (.pdf, .docx, .doc, .txt, .md).</p>
+  <fieldset class="cfg-campos" {{ 'disabled' if not p_adj_edit }}>
+  <div class="grid cols-3">
+    <fieldset class="cfg-grupo">
+      <legend>Asistente (chat)</legend>
+      <div class="field"><label for="adj-a-tipos">Tipos permitidos</label>
+        <input id="adj-a-tipos" name="asistente_adjunto_tipos" value="{{ cfg.asistente_adjunto_tipos }}"></div>
+      <div class="field"><label for="adj-a-mb">Peso máximo</label>
+        <div class="affix"><input id="adj-a-mb" name="asistente_adjunto_max_mb" inputmode="numeric" value="{{ cfg.asistente_adjunto_max_mb }}"><span>MB</span></div>
+        <span class="muted cfg-ayuda">Un documento por pregunta.</span></div>
+    </fieldset>
+    <fieldset class="cfg-grupo">
+      <legend>Mailing del calendario</legend>
+      <div class="field"><label for="adj-m-tipos">Tipos permitidos</label>
+        <input id="adj-m-tipos" name="mailing_adjuntos_tipos" value="{{ cfg.mailing_adjuntos_tipos }}"></div>
+      <div class="field"><label for="adj-m-n">Cantidad máxima</label>
+        <div class="affix"><input id="adj-m-n" name="mailing_adjuntos_max_archivos" inputmode="numeric" value="{{ cfg.mailing_adjuntos_max_archivos }}"><span>archivos por envío</span></div></div>
+      <div class="field"><label for="adj-m-mb">Peso por archivo</label>
+        <div class="affix"><input id="adj-m-mb" name="mailing_adjuntos_max_mb" inputmode="numeric" value="{{ cfg.mailing_adjuntos_max_mb }}"><span>MB</span></div></div>
+      <div class="field"><label for="adj-m-total">Peso total</label>
+        <div class="affix"><input id="adj-m-total" name="mailing_adjuntos_total_mb" inputmode="numeric" value="{{ cfg.mailing_adjuntos_total_mb }}"><span>MB</span></div>
+        <span class="muted cfg-ayuda">Máximo 25 MB: al enviarlos pesan ~33 % más y Gmail/Outlook rechazan correos de más de 25 MB.</span></div>
+    </fieldset>
+    <fieldset class="cfg-grupo">
+      <legend>Base de conocimiento</legend>
+      <div class="field"><label for="adj-k-tipos">Tipos permitidos</label>
+        <input id="adj-k-tipos" name="kb_archivo_tipos" value="{{ cfg.kb_archivo_tipos }}"></div>
+      <div class="field"><label for="adj-k-mb">Peso máximo</label>
+        <div class="affix"><input id="adj-k-mb" name="kb_archivo_max_mb" inputmode="numeric" value="{{ cfg.kb_archivo_max_mb }}"><span>MB</span></div></div>
+    </fieldset>
+  </div>
+  </fieldset>
+  {% if p_adj_edit %}<div class="row"><button class="btn primary sm" type="submit">Guardar archivos adjuntos</button></div>
+  {% else %}<p class="muted" style="font-size:.78rem;">Solo lectura: tu rol puede ver esta configuración, no cambiarla.</p>{% endif %}
+</form>
+{% endif %}
+
+{% if p_lim_ver %}
+<form method="post" action="/admin/configuracion/limites" class="card glass mt" id="limites">
+  <h3 style="margin-top:0;">Límites de uso</h3>
+  <p class="muted cfg-nota">Reglas que protegen el sistema de usos excesivos. Se revisan antes de procesar: lo que no cumple se rechaza con un mensaje claro y no gasta recursos.</p>
+  <fieldset class="cfg-campos" {{ 'disabled' if not p_lim_edit }}>
+  <div class="grid cols-3">
+    <fieldset class="cfg-grupo">
+      <legend>Asistente (chat)</legend>
+      <div class="field"><label for="lim-msg">Largo máximo de un mensaje</label>
+        <div class="affix"><input id="lim-msg" name="asistente_max_caracteres" data-num="int" inputmode="numeric" value="{{ cfg.asistente_max_caracteres|int|miles }}"><span>caracteres</span></div>
+        <span class="muted cfg-ayuda">Lo más largo se envía como documento adjunto.</span></div>
+      <div class="field"><label for="lim-rmin">Mejorar riesgo: mínimo</label>
+        <div class="affix"><input id="lim-rmin" name="riesgo_min_palabras" data-num="int" inputmode="numeric" value="{{ cfg.riesgo_min_palabras }}"><span>palabras</span></div></div>
+      <div class="field"><label for="lim-rmax">Mejorar riesgo: máximo</label>
+        <div class="affix"><input id="lim-rmax" name="riesgo_max_caracteres" data-num="int" inputmode="numeric" value="{{ cfg.riesgo_max_caracteres|int|miles }}"><span>caracteres</span></div>
+        <span class="muted cfg-ayuda">Un riesgo a la vez.</span></div>
+    </fieldset>
+    <fieldset class="cfg-grupo">
+      <legend>Importar usuarios</legend>
+      <div class="field"><label for="lim-ikb">Peso máximo del archivo</label>
+        <div class="affix"><input id="lim-ikb" name="usuarios_import_max_kb" data-num="int" inputmode="numeric" value="{{ cfg.usuarios_import_max_kb|int|miles }}"><span>KB</span></div></div>
+      <div class="field"><label for="lim-ifil">Usuarios por archivo</label>
+        <div class="affix"><input id="lim-ifil" name="usuarios_import_max_filas" data-num="int" inputmode="numeric" value="{{ cfg.usuarios_import_max_filas|int|miles }}"><span>filas</span></div></div>
+    </fieldset>
+    <fieldset class="cfg-grupo">
+      <legend>Mailing del calendario</legend>
+      <div class="field"><label for="lim-rep">Repetir el mismo envío</label>
+        <div class="affix"><input id="lim-rep" name="mailing_repetir_segundos" data-num="int" inputmode="numeric" value="{{ cfg.mailing_repetir_segundos }}"><span>segundos</span></div>
+        <span class="muted cfg-ayuda">Tiempo mínimo para volver a enviar el mismo mailing (evita envíos repetidos por varios clics). 0 = sin bloqueo.</span></div>
+    </fieldset>
+  </div>
+  </fieldset>
+  {% if p_lim_edit %}<div class="row"><button class="btn primary sm" type="submit">Guardar límites de uso</button></div>
+  {% else %}<p class="muted" style="font-size:.78rem;">Solo lectura: tu rol puede ver esta configuración, no cambiarla.</p>{% endif %}
+</form>
+{% endif %}
+
+{% if p_ia_ver %}
+<div class="card glass mt" id="ia">
+  <div class="row between" style="align-items:center;">
+    <h3 style="margin:0;">Inteligencia artificial</h3>
+    {% if ia.configurado %}<span class="pill ok">✔ {{ ia.nombre }} · {{ ia.modelo }}</span>
+    {% else %}<span class="pill warn">Sin proveedor configurado (falta la llave)</span>{% endif %}
+  </div>
+  {% if p_ia_edit %}
+  <form method="post" action="/admin/configuracion/ia" class="mt">
+    <fieldset class="cfg-grupo">
+    <legend>Proveedor y modelos</legend>
+    <div class="grid cols-2">
+      <div class="field"><label for="ai-provider">Proveedor</label>
+        <select id="ai-provider">
+          <option value="openai">OpenAI</option>
+          <option value="gemini">Gemini (Google)</option>
+        </select>
+        <span class="muted" style="font-size:.74rem;">Al elegirlo se completan la URL y los modelos. Disponibles: los probados de punta a punta (OpenAI y Gemini).</span>
+      </div>
+      <div class="field"><label for="ai-key">Llave (API key) {% if ia.configurado %}<span class="muted">— configurada; vacío = conservarla</span>{% endif %}</label>
+        <input id="ai-key" name="api_key" type="password" autocomplete="new-password" data-guardada="{{ '1' if ia.configurado else '' }}"
+               placeholder="{{ 'ya configurada ••••••••' if ia.configurado else 'pega aquí la llave' }}">
+        <span class="field-err" id="ai-key-aviso" hidden>Cambiaste de proveedor: escribe la llave del nuevo proveedor.</span></div>
+      <div class="field"><label for="ai-base">URL base</label>
+        <input id="ai-base" name="base_url" value="{{ ia.base_url }}">
+        <span class="muted" style="font-size:.74rem;">La define el proveedor elegido.</span></div>
+      <div class="field"><label for="ai-model">Modelo de chat</label><input id="ai-model" name="model" value="{{ ia.modelo }}"></div>
+      <div class="field"><label for="ai-embed">Modelo de embeddings</label><input id="ai-embed" name="embedding_model" value="{{ ia.embeddings }}"></div>
+    </div>
+    </fieldset>
+
+    <fieldset class="cfg-grupo">
+      <legend>Costos <span class="muted">· para calcular cuánto vale lo que se consume</span></legend>
+      <p class="muted cfg-nota">No cambian el funcionamiento ni son la recarga: el saldo se recarga en la cuenta del proveedor. Solo convierten los tokens a dólares y pesos en el tablero Consumo de IA.</p>
+      <div class="grid cols-2">
+        <div class="field"><label for="ai-precio">Precio del proveedor</label>
+          <div class="affix"><span>US$</span>
+            <input id="ai-precio" name="price_per_1m_usd" data-num="dec" inputmode="decimal" autocomplete="off" value="{{ ia.precio.price_per_1m_usd|decimal }}">
+            <span>por 1.000.000 de tokens</span></div>
+          <span class="muted cfg-ayuda">Según la lista de precios del proveedor para el modelo de chat. Ej.: 0,3</span></div>
+        <div class="field"><label for="ai-tasa">Tasa de cambio</label>
+          <div class="affix"><span>$</span>
+            <input id="ai-tasa" name="usd_to_cop" data-num="int" inputmode="numeric" autocomplete="off" value="{{ ia.precio.usd_to_cop|miles }}">
+            <span>COP por US$1</span></div>
+          <span class="muted cfg-ayuda">Cuántos pesos vale un dólar. Ej.: 4.000</span></div>
+      </div>
+    </fieldset>
+
+    <fieldset class="cfg-grupo">
+      <legend>Límites por usuario <span class="muted">· cada mes, se reinician el día 1</span></legend>
+      <div class="grid cols-2">
+        <div class="field"><label for="ai-tope">Tope de consumo</label>
+          <div class="affix">
+            <input id="ai-tope" name="ai_monthly_token_limit" data-num="int" inputmode="numeric" autocomplete="off" value="{{ ia.tope_general|miles }}">
+            <span>tokens al mes</span></div>
+          <span class="muted cfg-ayuda"><b>Bloquea:</b> al llegar, ese usuario no puede usar el asistente hasta el mes siguiente. 0 = sin límite.</span></div>
+        <div class="field"><label for="ai-alerta">Alerta de gasto</label>
+          <div class="affix"><span>$</span>
+            <input id="ai-alerta" name="monthly_cost_alert_cop" data-num="int" inputmode="numeric" autocomplete="off" value="{{ ia.alerta_cop|miles }}">
+            <span>COP al mes</span></div>
+          <span class="muted cfg-ayuda"><b>Solo avisa</b> en la campana cuando un usuario pasa este gasto; no bloquea. Debe ser menor que lo que cuesta el tope. 0 = sin alerta.</span>
+          <span class="cfg-calc" id="ai-alerta-calc" aria-live="polite"></span></div>
+      </div>
+      <p class="cfg-equivale" id="ai-equivale" aria-live="polite"></p>
+    </fieldset>
+    <div class="row">
+      <button class="btn primary sm" type="submit">Guardar inteligencia artificial</button>
+      {% if ia.configurado %}
+      <button class="btn sm danger" type="submit" formaction="/admin/configuracion/ia/quitar-llave"
+              data-confirm="¿Quitar la llave de IA? El asistente queda sin proveedor (solo responde con la base de conocimiento) hasta configurarla de nuevo." data-confirm-ok="Quitar llave" data-confirm-danger>Quitar llave</button>
+      {% endif %}
+    </div>
+  </form>
+  {% else %}
+  <p class="muted" style="font-size:.85rem; margin-top:.6rem;">Proveedor <b>{{ ia.nombre }}</b> · chat <b>{{ ia.modelo }}</b> · embeddings <b>{{ ia.embeddings }}</b>.
+    Tope por usuario: <b>{{ (ia.tope_general|miles ~ ' tokens al mes') if ia.tope_general else 'sin límite' }}</b> ·
+    alerta de gasto: <b>{{ (ia.alerta_cop|cop ~ ' COP al mes') if ia.alerta_cop else 'sin alerta' }}</b>.
+    Solo lectura: tu rol puede ver esta configuración, no cambiarla.</p>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="card mt" id="historial">
+  <h3 style="margin-top:0;">Historial de cambios</h3>
+  <p class="muted" style="font-size:.78rem; margin:.2rem 0 .6rem;">Cada cambio de configuración, del más reciente al más antiguo: qué cambió, de qué valor a cuál, quién y por dónde (pantalla, base de datos o sistema). Las contraseñas y llaves nunca se muestran.</p>
+  <div class="table-wrap nice-scroll" style="max-height:360px; overflow-y:auto;"><table>
+    <thead><tr><th>Fecha</th><th>Configuración</th><th>Antes</th><th>Después</th><th>Quién</th><th>Origen</th></tr></thead>
+    <tbody>
+      {% for h in historial %}
+      <tr>
+        <td class="muted" style="white-space:nowrap;">{{ h.fecha.strftime('%d/%m/%Y %H:%M') }}</td>
+        <td><code>{{ h.clave }}</code></td>
+        <td class="muted hist-val" title="{{ h.anterior or '' }}">{{ (h.anterior or '(vacío)')|truncate(60) }}</td>
+        <td class="hist-val" title="{{ h.nuevo or '' }}">{{ (h.nuevo or '(vacío)')|truncate(60) }}</td>
+        <td>{{ h.quien }}</td>
+        <td><span class="pill {{ 'warn' if h.origen == 'base de datos' else '' }}">{{ h.origen }}</span></td>
+      </tr>
+      {% else %}<tr><td colspan="6" class="muted">Aún no hay cambios registrados.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<p class="muted mt" style="font-size:.78rem;">
+  Si faltan el usuario o la contraseña (y no hay servidor deducible), el correo se guarda en modo
+  mockup (no se envía). El detalle de cada intento queda en el registro de correos.
+</p>
+{% endblock %}
+
+{% block scripts %}
+<script>window.PULSE_SMTP = {{ smtp_presets | tojson }};</script>
+<script src="{{ asset('js/smtp-provider.js') }}"></script>
+<script src="{{ asset('js/ai-provider.js') }}"></script>
+<script src="{{ asset('js/num-input.js') }}"></script>
+{% endblock %}

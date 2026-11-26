@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Error {{ code }}{% endblock %}
+{% block heading %}Error {{ code }}{% endblock %}
+{% block content %}
+<div class="card mt">
+  <p>{{ message }}</p>
+  <a class="btn primary" href="/">Volver al inicio</a>
+</div>
+{% endblock %}

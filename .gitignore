@@ -1,0 +1,35 @@
+# --- Entornos virtuales ---
+venv/
+.venv/
+env/
+
+# --- Variables de entorno y secretos (nunca al repo) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# --- Datos de ejecución (BD SQLite, logs, mailings, uploads) ---
+data/
+*.db
+*.sqlite3
+*.log
+
+# --- IDE / sistema operativo ---
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

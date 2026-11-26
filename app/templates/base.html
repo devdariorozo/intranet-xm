@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="es" data-theme="{{ theme }}">
+{% import 'partials/icons.html' as icons %}
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ app_name }}{% endblock %} · {{ app_name }}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ asset('img/favicon.svg') }}">
+  <link rel="stylesheet" href="{{ asset('css/tokens.css') }}">
+  <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+  <script src="{{ asset('js/theme.js') }}"></script>
+  <meta name="csrf-token" content="{{ csrf_token }}">
+</head>
+<body>
+  <div class="app-orbs" aria-hidden="true"></div>
+  <div class="shell">
+    <aside class="sidebar glass">
+      <div class="brand">
+        {% if logo_url %}
+        <div class="brand-full">
+          <img class="brand-logo" src="{{ logo_url }}" alt="GroupCos">
+          <div class="sub">{{ app_name }} · Intranet XM</div>
+        </div>
+        {% else %}
+        <div class="logo">P</div>
+        <div>
+          <div class="name">{{ app_name }}</div>
+          <div class="sub">Grupo COS · XM</div>
+        </div>
+        {% endif %}
+      </div>
+
+      {# Menú en tres secciones (app/permisos.py: GRUPOS y MODULOS), en orden de
+         dependencia y según los permisos del rol. #}
+      {% for g in grupos %}
+      {% set items = modulos | selectattr('grupo', 'equalto', g) | list %}
+      {% set visibles = [] %}
+      {% for m in items if m.codigo in menu_ver and m.codigo != 'notificaciones' %}{% set _ = visibles.append(m) %}{% endfor %}
+      {% if visibles or g == 'Operación' %}
+      <div class="nav-group">{{ g }}</div>
+      <nav class="nav">
+        {% if g == 'Operación' %}
+        <a href="/" class="{{ 'active' if request.url.path == '/' else '' }}"><span class="ic">{{ icons.icon('home') }}</span> Inicio</a>
+        {% endif %}
+        {% for m in visibles %}
+        <a href="{{ m.ruta }}" class="{{ 'active' if (request.url.path == m.ruta or (m.ruta != '/admin' and request.url.path.startswith(m.ruta ~ '/'))) else '' }}"><span class="ic">{{ icons.icon(m.icono) }}</span> {{ m.nombre }}</a>
+        {% endfor %}
+      </nav>
+      {% endif %}
+      {% endfor %}
+
+      <div style="flex:1"></div>
+      <div class="logout-row">
+        <a href="/logout" class="logout-link"><span class="ic" aria-hidden="true">{{ icons.icon('logout') }}</span><span>Cerrar sesión</span></a>
+        <div class="side-mascot" aria-hidden="true">
+          <svg class="mascot-svg" viewBox="0 0 64 74" width="68" height="79">
+            <g class="m-head-group">
+              <line class="m-ant" x1="32" y1="10" x2="32" y2="4"/>
+              <circle class="m-antball" cx="32" cy="3" r="3"/>
+              <rect class="m-head" x="12" y="10" width="40" height="28" rx="10"/>
+              <circle class="eye" cx="25" cy="24" r="4"/>
+              <circle class="eye" cx="39" cy="24" r="4"/>
+              <path class="m-mouth" d="M26 33 h12"/>
+            </g>
+            <rect class="m-body" x="16" y="42" width="32" height="18" rx="7"/>
+            <circle class="m-chest" cx="32" cy="51" r="3"/>
+            <g class="m-wave-l">
+              <rect class="m-arm" x="12" y="44" width="5" height="13" rx="2.5"/>
+              <circle class="m-hand" cx="14.5" cy="58" r="3.5"/>
+            </g>
+            <g class="m-wave-r">
+              <rect class="m-arm" x="47" y="44" width="5" height="13" rx="2.5"/>
+              <circle class="m-hand" cx="49.5" cy="58" r="3.5"/>
+            </g>
+            <rect class="m-leg" x="22" y="60" width="7" height="10" rx="3"/>
+            <rect class="m-leg" x="35" y="60" width="7" height="10" rx="3"/>
+          </svg>
+        </div>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div class="topbar">
+        <div>
+          <h1>{% block heading %}{% endblock %}</h1>
+          <div class="page-sub">{% block subheading %}{% endblock %}</div>
+        </div>
+        <div class="row">
+          <div class="theme-toggle glass" role="group" aria-label="Tema">
+            <button type="button" data-theme="light" title="Claro" onclick="pulseSetTheme('light', true)">{{ icons.icon('sun', 16) }}</button>
+            <button type="button" data-theme="dark" title="Oscuro" onclick="pulseSetTheme('dark', true)">{{ icons.icon('moon', 16) }}</button>
+          </div>
+          {% if user %}
+          {% if 'notificaciones:ver' in perms %}
+          <a href="/notificaciones" class="icon-btn glass" title="Notificaciones" aria-label="Notificaciones">
+            {{ icons.icon('bell') }}
+            {% if unread_count %}<span class="badge">{{ unread_count if unread_count < 100 else '99+' }}</span>{% endif %}
+          </a>
+          {% endif %}
+          <a href="/perfil" class="user-chip" title="{{ user.full_name or user.email }} · {{ rol_nombre }} — Mi perfil"
+             aria-label="Mi perfil: {{ user.full_name or user.email }}, {{ rol_nombre }}">
+            {% if user.avatar_path %}
+            <img class="avatar-img" src="{{ user.avatar_path }}" alt=""
+                 onerror="this.hidden=true; this.nextElementSibling.hidden=false;">
+            <div class="avatar" aria-hidden="true" hidden>{{ (user.full_name or user.email)[:2] | upper }}</div>
+            {% else %}
+            <div class="avatar" aria-hidden="true">{{ (user.full_name or user.email)[:2] | upper }}</div>
+            {% endif %}
+            <span class="user-id">
+              <span class="user-name">{{ user.full_name or user.email }}</span>
+              <span class="user-role">{{ rol_nombre }}</span>
+            </span>
+          </a>
+          {% endif %}
+        </div>
+      </div>
+
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  {% if user %}
+  {% for t in ['light', 'dark'] %}
+  <form id="theme-form-{{ t }}" method="post" action="/theme" style="display:none">
+    <input type="hidden" name="theme" value="{{ t }}">
+  </form>
+  {% endfor %}
+  {% endif %}
+
+  <!-- Toast (mensajes flash vía ?ok= / ?err=) -->
+  <div id="toast-host" aria-live="polite"></div>
+
+  <script src="{{ asset('js/app.js') }}"></script>
+  {% block scripts %}{% endblock %}
+<script>
+  // Oculta los formularios y botones de acciones que el rol no tiene (la regla sale
+  // de las rutas del servidor, que igual responde 403 si alguien las fuerza).
+  (function () {
+    var negados = {{ forms_negados | tojson }};
+    if (!negados.length) return;
+    var rx = negados.map(function (r) { return new RegExp(r); });
+    function negado(url) {
+      try { url = new URL(url, location.origin).pathname; } catch (e) { return false; }
+      return rx.some(function (r) { return r.test(url); });
+    }
+    document.querySelectorAll("form[method=post], form[method=POST]").forEach(function (f) {
+      if (negado(f.getAttribute("action") || "")) f.style.display = "none";
+    });
+    document.querySelectorAll("[formaction], [data-url]").forEach(function (b) {
+      if (negado(b.getAttribute("formaction") || b.getAttribute("data-url"))) b.style.display = "none";
+    });
+  })();
+</script>
+<script>window.PULSE_PASS_RULES = {{ pass_rules | tojson }};</script>
+<script src="{{ asset('js/password.js') }}"></script>
+</body>
+</html>

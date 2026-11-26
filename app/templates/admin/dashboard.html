@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% import 'partials/icons.html' as icons %}
+{% block title %}Panel{% endblock %}
+{% block heading %}Panel operativo{% endblock %}
+{% block subheading %}Cómo está la intranet hoy, {{ p.hoy.strftime('%d/%m/%Y') }}: actividad, agenda, correo diario, base de conocimiento y errores{% endblock %}
+
+{% block content %}
+{% set k = p.kpi %}
+{% set c = p.correo %}
+{% set err_hoy = p.errores.por_nivel.ERROR + p.errores.por_nivel.CRITICAL %}
+{# --- Indicadores --- #}
+<div class="kpi-row mt anim-in">
+  <div class="card glass kpi">
+    <div class="kpi-lbl">Conectados ahora</div>
+    <div class="kpi-val" data-count="{{ k.en_linea }}">{{ k.en_linea }}</div>
+    <div class="kpi-sub">{{ k.activos_hoy }} activo(s) hoy · {{ k.ingresos_hoy }} ingreso(s) hoy · {{ k.usuarios_activos }} con cuenta activa</div>
+  </div>
+  <div class="card glass kpi">
+    <div class="kpi-lbl">Hitos</div>
+    <div class="kpi-val" data-count="{{ k.hitos_hoy }}">{{ k.hitos_hoy }}</div>
+    <div class="kpi-sub">hoy · {{ k.hitos_semana }} en los próximos 7 días</div>
+  </div>
+  <div class="card glass kpi">
+    <div class="kpi-lbl">Correos (últimos 14 días)</div>
+    <div class="kpi-val" data-count="{{ c.total }}">{{ c.total }}</div>
+    <div class="kpi-sub">
+      {% if c.exito is not none %}<span class="pill {{ 'ok' if c.exito == 100 else ('warn' if c.exito >= 50 else 'crit') }}">{{ icons.icon('check' if c.exito == 100 else 'alert', 13) }}{{ c.exito }}% enviados</span>{% endif %}
+      {% if c.errores %}<span class="pill crit">{{ icons.icon('x-circle', 13) }}{{ c.errores }} con error</span>{% endif %}
+    </div>
+  </div>
+  <div class="card glass kpi">
+    <div class="kpi-lbl">Errores de hoy</div>
+    <div class="kpi-val" data-count="{{ err_hoy }}">{{ err_hoy }}</div>
+    <div class="kpi-sub">{% if err_hoy %}<span class="pill crit">{{ icons.icon('x-circle', 13) }}Revisar en Logs</span>{% else %}<span class="pill ok">{{ icons.icon('check', 13) }}Sin errores</span>{% endif %}</div>
+  </div>
+</div>
+
+{# --- Actividad por día --- #}
+<div class="card glass mt">
+  <div class="row between" style="align-items:baseline; flex-wrap:wrap; gap:.5rem;">
+    <h3 style="margin:0;">Actividad por día · últimos 14 días</h3>
+    <div class="seg" role="group" aria-label="Medida del gráfico">
+      <button type="button" class="seg-btn" data-serie="ingresos" aria-pressed="true">Ingresos</button>
+      <button type="button" class="seg-btn" data-serie="mensajes" aria-pressed="false">Mensajes al asistente</button>
+      <button type="button" class="seg-btn" data-serie="correos" aria-pressed="false">Correos</button>
+    </div>
+  </div>
+  <div id="panel-actividad" class="viz-host"></div>
+  <details class="mt"><summary class="muted" style="font-size:.8rem;">Ver datos en tabla</summary>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Día</th><th class="num-col">Ingresos</th><th class="num-col">Mensajes</th><th class="num-col">Correos</th></tr></thead>
+      <tbody>{% for i in range(p.actividad.labels|length)|reverse %}<tr><td>{{ p.actividad.labels[i] }}</td><td class="num-col">{{ p.actividad.ingresos[i] }}</td><td class="num-col">{{ p.actividad.mensajes[i] }}</td><td class="num-col">{{ p.actividad.correos[i] }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </details>
+</div>
+
+<div class="grid cols-2 mt">
+  {# --- Quién está activo hoy y cuánto tiempo --- #}
+  <div class="card glass">
+    <div class="row between" style="align-items:baseline;">
+      <h3 style="margin:0;">Activos hoy</h3>
+      {% if 'admin_usuarios:ver' in perms %}<a class="muted" style="font-size:.8rem;" href="/admin/usuarios">Usuarios →</a>{% endif %}
+    </div>
+    <p class="muted" style="font-size:.76rem; margin:.3rem 0 .4rem;">Tiempo aproximado: desde el primer ingreso de hoy hasta su última actividad.</p>
+    {% for x in p.hoy_activos[:8] %}
+    <div class="act-row">
+      <span class="dot-estado {{ 'on' if x.en_linea else '' }}" aria-hidden="true"></span>
+      <div class="act-main"><b>{{ x.nombre }}</b><span class="muted">{{ x.rol }}</span></div>
+      <div class="act-meta">
+        <span class="pill {{ 'ok' if x.en_linea else '' }}">{{ 'En línea' if x.en_linea else 'Hace ' ~ x.hace }}</span>
+        <span class="muted">{{ x.tiempo }}{{ ' · desde ' ~ x.inicio if x.inicio }}</span>
+      </div>
+    </div>
+    {% else %}<p class="muted">Nadie ha ingresado hoy todavía.</p>{% endfor %}
+    {% if p.hoy_activos|length > 8 %}<p class="muted" style="font-size:.78rem;">y {{ p.hoy_activos|length - 8 }} más.</p>{% endif %}
+  </div>
+
+  {# --- Agenda --- #}
+  <div class="card glass">
+    <div class="row between" style="align-items:baseline;">
+      <h3 style="margin:0;">Agenda · próximos 14 días</h3>
+      {% if 'admin_calendario:ver' in perms %}<a class="muted" style="font-size:.8rem;" href="/admin/calendario">Calendario y mailing →</a>{% endif %}
+    </div>
+    {% set maxh = (p.agenda.por_dia | map(attribute='n') | max) or 1 %}
+    <div class="cols14" role="img" aria-label="Hitos por día en los próximos 14 días">
+      {% for d in p.agenda.por_dia %}
+      <div class="col14" data-tip="{{ d.label }}&#10;{{ d.n }} hito(s)"><span style="height:{{ (d.n / maxh * 100) if d.n else 0 }}%"></span><small>{{ d.label[:2] }}</small></div>
+      {% endfor %}
+    </div>
+    <h4 class="panel-sub">Hoy</h4>
+    {% for e in p.agenda.hoy %}
+    <div class="agenda-row"><span class="pill brand">{{ e.event_time.strftime('%H:%M') if e.event_time else 'Todo el día' }}</span><b>{{ e.title }}</b></div>
+    {% else %}<p class="muted" style="margin:.2rem 0;">Sin hitos para hoy.</p>{% endfor %}
+    <h4 class="panel-sub">Próximos</h4>
+    {% for e in p.agenda.proximos[:5] %}
+    <div class="agenda-row"><span class="pill">{{ e.event_date.strftime('%d/%m') }}</span>{{ e.title }}</div>
+    {% else %}<p class="muted" style="margin:.2rem 0;">Sin hitos en los próximos días.</p>{% endfor %}
+  </div>
+
+  {# --- Correo diario --- #}
+  <div class="card glass">
+    <div class="row between" style="align-items:baseline;">
+      <h3 style="margin:0;">Correo diario ({{ p.correo.hora }})</h3>
+      {% if 'admin_calendario:ver' in perms %}<a class="muted" style="font-size:.8rem;" href="/admin/calendario">Destinatarios y prueba →</a>{% endif %}
+    </div>
+    <div class="row" style="gap:.5rem; margin:.6rem 0; flex-wrap:wrap;">
+      {% if c.encendido and c.destinatarios %}<span class="pill ok">{{ icons.icon('check', 13) }}Encendido</span>
+      {% elif c.encendido %}<span class="pill warn">{{ icons.icon('alert', 13) }}Encendido sin destinatarios</span>
+      {% else %}<span class="pill">Pausado</span>{% endif %}
+      <span class="muted" style="font-size:.82rem;">{{ c.destinatarios }} destinatario(s){{ ' · próximo ' ~ c.proximo.strftime('%d/%m %H:%M') if c.encendido }}</span>
+    </div>
+    <h4 class="panel-sub">Últimos envíos</h4>
+    {% for m in c.ultimos %}
+    <div class="agenda-row">
+      {% if m.status == 'sent' %}<span class="pill ok">{{ icons.icon('check', 13) }}Enviado</span>
+      {% elif m.status == 'mockup' %}<span class="pill warn">{{ icons.icon('alert', 13) }}Mockup</span>
+      {% else %}<span class="pill crit" title="{{ m.detail[:200] }}">{{ icons.icon('x-circle', 13) }}Error</span>{% endif %}
+      <span>{{ m.created_at.strftime('%d/%m/%Y %H:%M') }}</span>
+      <span class="muted">{{ m.recipients.split(',')|length }} destinatario(s)</span>
+    </div>
+    {% else %}<p class="muted" style="margin:.2rem 0;">Aún no se ha enviado el correo diario.</p>{% endfor %}
+  </div>
+
+  {# --- Base de conocimiento + errores + IA --- #}
+  <div class="card glass">
+    <div class="row between" style="align-items:baseline;">
+      <h3 style="margin:0;">Base de conocimiento</h3>
+      {% if 'admin_kb:ver' in perms %}<a class="muted" style="font-size:.8rem;" href="/admin/kb">Documentos →</a>{% endif %}
+    </div>
+    <p style="margin:.4rem 0;">{{ p.kb.documentos }} documento(s)
+      {% if not p.kb.documentos %}<span class="pill warn">{{ icons.icon('alert', 13) }}Sin documentos cargados</span>
+      {% elif p.kb.sin_embeddings %}<span class="pill crit">{{ icons.icon('x-circle', 13) }}{{ p.kb.sin_embeddings|length }} sin búsqueda completa</span>
+      {% else %}<span class="pill ok">{{ icons.icon('check', 13) }}Todos con búsqueda completa</span>{% endif %}</p>
+    <div class="row between" style="align-items:baseline; margin-top:1rem;">
+      <h3 style="margin:0;">Errores de hoy</h3>
+      {% if 'admin_logs:ver' in perms %}<a class="muted" style="font-size:.8rem;" href="/admin/logs?nivel=ERROR&nivel=CRITICAL">Logs →</a>{% endif %}
+    </div>
+    {% for e in p.errores.codigos %}
+    <div class="agenda-row" title="{{ e.accion }}"><span class="pill crit">{{ e.n }}</span><b>{{ e.code }}</b> {{ e.titulo }}</div>
+    {% else %}<p class="muted" style="margin:.2rem 0;">Sin errores registrados hoy.</p>{% endfor %}
+    <div class="row between" style="align-items:baseline; margin-top:1rem;">
+      <h3 style="margin:0;">Inteligencia artificial</h3>
+      {% if 'admin_ia:ver' in perms %}<a class="muted" style="font-size:.8rem;" href="/admin/ia">Consumo de IA →</a>{% endif %}
+    </div>
+    <p style="margin:.4rem 0;">{{ p.ia.proveedor.nombre if p.ia.proveedor.configurado else 'Sin proveedor configurado' }} ·
+      {{ p.ia.tokens_mes|miles }} tokens este mes · {{ p.ia.costo_mes.usd|usd }} · {{ p.ia.costo_mes.cop|cop }} COP</p>
+  </div>
+</div>
+<style>
+  .panel-sub { font-size: .74rem; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-faint); margin: .9rem 0 .35rem; }
+  .agenda-row { display: flex; gap: .5rem; align-items: center; padding: .35rem 0; border-bottom: 1px solid var(--line); font-size: .88rem; }
+  .act-row { display: grid; grid-template-columns: auto 1fr auto; gap: .6rem; align-items: center; padding: .45rem 0; border-bottom: 1px solid var(--line); }
+  .act-main { display: flex; flex-direction: column; min-width: 0; font-size: .88rem; }
+  .act-main .muted { font-size: .74rem; }
+  .act-meta { display: flex; flex-direction: column; align-items: flex-end; gap: .15rem; font-size: .74rem; }
+  .dot-estado { width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
+  .dot-estado.on { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+  .cols14 { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; height: 90px; align-items: end; margin: .7rem 0 .2rem; }
+  .col14 { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 2px; }
+  .col14 > span { display: block; background: var(--series-1); border-radius: 4px 4px 0 0; min-height: 0;
+    transform-origin: bottom; animation: pulse-rise .8s cubic-bezier(.22,.61,.36,1) both; }
+  .col14 > small { font-size: .62rem; color: var(--ink-faint); text-align: center; }
+  @media (prefers-reduced-motion: reduce) { .col14 > span { animation: none; } }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset('js/viz.js') }}"></script>
+<script>
+  (function () {
+    var chart = pulseLineChart(document.getElementById("panel-actividad"), {
+      labels: {{ p.actividad.labels | tojson }},
+      series: { ingresos: {{ p.actividad.ingresos | tojson }}, mensajes: {{ p.actividad.mensajes | tojson }},
+                correos: {{ p.actividad.correos | tojson }} },
+      unidades: { ingresos: "ingreso(s)", mensajes: "mensaje(s) al asistente", correos: "correo(s)" },
+      tipo: "ingresos", aria: "Actividad por día en los últimos 14 días"
+    });
+    document.querySelectorAll(".seg-btn").forEach(function (b) {
+      b.addEventListener("click", function () {
+        document.querySelectorAll(".seg-btn").forEach(function (o) { o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
+        chart.mostrar(b.dataset.serie);
+      });
+    });
+  })();
+</script>
+{% endblock %}

@@ -1,0 +1,498 @@
+{% extends "base.html" %}
+{% import 'partials/icons.html' as icons %}
+{% block title %}Admin calendario{% endblock %}
+{% block heading %}Administrar calendario{% endblock %}
+{% block subheading %}Hitos, notificaciones y mailing del día{% endblock %}
+
+{% block content %}
+<div class="card glass">
+  <h3>Cargar eventos con IA (prompt)</h3>
+  <p class="muted">Describe las fechas y sus eventos en lenguaje natural; la IA los interpreta y los carga al calendario de una vez, sin ir día por día.
+    {% if ai_enabled %}<span class="pill ok">IA activa</span>{% else %}<span class="pill warn">IA sin configurar</span>{% endif %}
+  </p>
+  {% if parsed_events %}
+    <div class="table-wrap nice-scroll" style="max-height:320px; overflow-y:auto;"><table>
+      <thead><tr><th>Fecha</th><th>Hora</th><th>Categoría</th><th>Título</th><th>Descripción</th></tr></thead>
+      <tbody>
+        {% for e in parsed_events %}
+        <tr>
+          <td style="white-space:nowrap;">{{ e.event_date }}</td>
+          <td style="white-space:nowrap;">{{ e.event_time or '—' }}</td>
+          <td>{{ category_labels.get(e.category, e.category) }}</td>
+          <td>{{ e.title }}</td>
+          <td>{{ e.description }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+    <form method="post" action="/admin/calendario/ia" style="margin-top:.8rem; display:flex; gap:.6rem; align-items:center; flex-wrap:wrap;">
+      <input type="hidden" name="parsed_json" value="{{ parsed_json }}">
+      <button class="btn primary" type="submit">Confirmar y cargar {{ parsed_events | length }} evento(s)</button>
+      <a class="btn" href="/admin/calendario">Cancelar</a>
+    </form>
+  {% else %}
+    <form method="post" action="/admin/calendario/ia" id="ia-form">
+      <div class="field">
+        <textarea name="prompt" rows="5" placeholder="Ej.: El 5 de octubre hay cierre de costos. El próximo lunes, recordatorio de matrícula. El 12 de noviembre, reunión mensual de seguimiento con la VMO..."></textarea>
+      </div>
+      <button class="btn primary" type="submit">Generar eventos con IA</button>
+    </form>
+  {% endif %}
+</div>
+
+<div class="grid cols-2 mt">
+  <div class="card glass">
+    <h3>Nuevo hito / punto de control</h3>
+    <form method="post" action="/admin/calendario/crear">
+      <div class="field"><label for="nh-fecha">Fecha <span class="req" aria-hidden="true">*</span></label><input id="nh-fecha" name="event_date" type="date" required></div>
+      <div class="field"><label for="nh-hora">Hora</label><input id="nh-hora" name="event_time" type="time"></div>
+      <div class="field"><label for="nh-cat">Categoría <span class="req" aria-hidden="true">*</span></label>
+        <select id="nh-cat" name="category">{% for c in cats %}<option value="{{ c.value }}">{{ category_labels[c.value] }}</option>{% endfor %}</select>
+      </div>
+      <div class="field"><label for="nh-titulo">Título <span class="req" aria-hidden="true">*</span></label><input id="nh-titulo" name="title" required></div>
+      <div class="field"><label for="nh-desc">Descripción</label><textarea id="nh-desc" name="description"></textarea></div>
+      <button class="btn primary sm" type="submit">{{ icons.icon('plus', 16) }} Agregar hito</button>
+      <p class="muted" style="font-size:.74rem;"><span class="req">*</span> Obligatorio.</p>
+    </form>
+  </div>
+
+  <div class="card glass">
+    <h3>Correo del calendario</h3>
+    <p class="muted">Dos envíos distintos: el <b>correo diario</b> (eventos de hoy, automático, a una lista fija) y el <b>envío puntual</b> (un rango de fechas, cuando lo necesites, a quien elijas).
+      {% if smtp_enabled %}<span class="pill ok">SMTP activo</span>{% else %}<span class="pill warn">Modo mockup</span>{% endif %}
+    </p>
+
+    {% set daily_count = active_users | selectattr("id", "in", daily_ids) | list | length %}
+    <div class="toggle-box {% if mailing_daily_enabled %}is-on{% else %}is-off{% endif %}">
+      <div class="toggle-info">
+        <div class="toggle-title"><span class="toggle-icon">📧</span><b>Correo diario automático</b>
+          <span class="toggle-state"><span class="dot"></span><span class="label">{% if mailing_daily_enabled %}Activo{% else %}Pausado{% endif %}</span></span></div>
+        {% set daily_names = active_users | selectattr("id", "in", daily_ids) | map(attribute="full_name") | list %}
+        <div class="toggle-desc muted">Eventos de hoy · L–V · {{ mailing_hora }} · {% if daily_names %}Va a: {{ daily_names | join(", ") }}{% else %}sin destinatarios{% endif %}{% if mailing_daily_enabled and not daily_count %} · no se envía a nadie{% endif %}.
+          {% if ('admin_correo_diario:ver' in perms) %}<a href="/admin/configuracion#correo-diario">Configurar correo diario →</a>{% endif %}</div>
+      </div>
+      <form method="post" action="/admin/calendario/mailing-diario/probar"
+            data-confirm="Se enviará ya el correo diario de hoy a los {{ daily_count }} destinatario(s) activos. ¿Continuar?"
+            data-confirm-ok="Enviar">
+        <button class="btn sm" type="submit" {{ 'disabled' if not daily_count }}
+                title="{{ 'Envía ya el correo de hoy a los ' ~ daily_count ~ ' destinatario(s) configurados' if daily_count else 'Configura los destinatarios en Configuración → Correo diario' }}">Enviar correo diario</button>
+      </form>
+    </div>
+    <style>
+      .toggle-box { display:flex; align-items:center; justify-content:space-between; gap:1rem;
+        padding:.75rem .9rem; margin:.4rem 0 1rem; border:1px solid var(--line);
+        border-radius:var(--radius-sm); transition: background .25s ease, border-color .25s ease; }
+      .toggle-box.is-on  { background:linear-gradient(180deg, rgba(34,197,94,.10), rgba(34,197,94,.04)); border-color:rgba(34,197,94,.35); }
+      .toggle-box.is-off { background:linear-gradient(180deg, rgba(234,179,8,.12), rgba(234,179,8,.04)); border-color:rgba(234,179,8,.35); }
+      .toggle-box.saving { opacity:.7; pointer-events:none; }
+      .toggle-info { flex:1; min-width:0; }
+      .toggle-title { display:flex; align-items:center; gap:.5rem; font-size:.93rem; flex-wrap:wrap; }
+      .toggle-icon { font-size:1.1rem; }
+      .toggle-hint { font-size:.72rem; letter-spacing:.3px; }
+      .toggle-state { display:inline-flex; align-items:center; gap:.3rem; margin-left:auto; }
+      .toggle-state .dot { width:8px; height:8px; border-radius:50%;
+        box-shadow:0 0 0 3px rgba(0,0,0,.03); transition: background .25s ease; }
+      .toggle-box.is-on  .toggle-state .dot { background:#22c55e; animation: pulse-ok 1.8s ease-in-out infinite; }
+      .toggle-box.is-off .toggle-state .dot { background:#eab308; }
+      .toggle-state .label { font-size:.75rem; font-weight:600; letter-spacing:.3px; text-transform:uppercase; }
+      .toggle-box.is-on  .toggle-state .label { color:#15803d; }
+      .toggle-box.is-off .toggle-state .label { color:#a16207; }
+      .toggle-desc { font-size:.75rem; margin-top:.2rem; }
+      @keyframes pulse-ok {
+        0%,100% { box-shadow:0 0 0 3px rgba(34,197,94,.0); }
+        50%     { box-shadow:0 0 0 5px rgba(34,197,94,.25); }
+      }
+
+      /* Switch deslizable */
+      .switch { position:relative; width:54px; height:30px; border-radius:999px; border:none;
+        background:#cbd5e1; cursor:pointer; padding:0; transition: background .22s ease;
+        box-shadow: inset 0 1px 3px rgba(0,0,0,.15); flex-shrink:0; }
+      .switch:focus-visible { outline:2px solid var(--brand); outline-offset:3px; }
+      .switch .knob { position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%;
+        background:#ffffff; box-shadow:0 2px 5px rgba(0,0,0,.25);
+        transition: left .25s cubic-bezier(.4,0,.2,1), transform .15s ease; }
+      .switch:active .knob { transform: scale(1.08); }
+      .toggle-box.is-on .switch { background:#22c55e; }
+      .toggle-box.is-on .switch .knob { left:27px; }
+      .switch[aria-checked="true"]::before { content:""; }
+    </style>
+
+    <h4 class="mt" style="margin-bottom:.2rem;">Envío puntual del calendario (rango de fechas)</h4>
+    <p class="muted" style="font-size:.82rem; margin-top:0;">Los destinatarios se eligen para este envío y no se guardan. El correo automático de cada día se configura en Configuración → Correo diario.</p>
+    <form id="mail-form" method="post" action="/admin/calendario/mailing" enctype="multipart/form-data">
+      <div class="grid cols-2" style="gap:.6rem; margin-bottom:.7rem;">
+        <div class="field"><label>Desde</label><input name="start" id="mail-start" type="date" value="{{ today }}"></div>
+        <div class="field"><label>Hasta</label><input name="end" id="mail-end" type="date" value="{{ today }}"></div>
+      </div>
+      <div class="field" style="margin-bottom:.7rem;"><label for="mail-fmt">¿Cómo se ve el calendario en el correo?</label>
+        <select name="fmt" id="mail-fmt" aria-describedby="mail-fmt-ayuda">
+          <option value="html_month">Cuadrícula del mes (en el cuerpo del correo)</option>
+          <option value="html_visual">Lista de hitos del rango de fechas (en el cuerpo del correo)</option>
+          <option value="pdf">Archivo PDF adjunto (se genera solo)</option>
+        </select>
+        <span class="muted" id="mail-fmt-ayuda" style="font-size:.74rem;"></span>
+      </div>
+      <label class="mail-check mail-all">
+        <input type="checkbox" id="mail-todos">
+        <span class="mc-body"><span class="mc-name">Todos los usuarios activos</span>
+          <span class="mc-email" id="mail-count" aria-live="polite"></span></span>
+      </label>
+      <div id="mail-lista" class="nice-scroll" style="max-height:180px; overflow-y:auto; border:1px solid var(--line); border-radius:var(--radius-sm); padding:.35rem; margin-bottom:.7rem; display:flex; flex-direction:column; gap:2px;">
+        {% for u in active_users %}
+        <label class="mail-check">
+          <input type="checkbox" class="mail-user" name="recipient_ids" value="{{ u.id }}">
+          {% if u.avatar_path %}
+          <img class="mc-avatar-img" src="{{ u.avatar_path }}" alt="{{ u.full_name or u.email }}">
+          {% else %}
+          <span class="mc-avatar">{{ (u.full_name or u.email)[:2] | upper }}</span>
+          {% endif %}
+          <span class="mc-body">
+            <span class="mc-name">{{ u.full_name or u.email }}</span>
+            <span class="mc-email">{{ u.email }}</span>
+          </span>
+        </label>
+        {% else %}
+        <span class="muted">No hay usuarios activos.</span>
+        {% endfor %}
+      </div>
+      <a class="btn" id="mail-preview" href="/admin/calendario/preview?fmt=html_visual"
+         target="_blank" rel="noopener">Vista previa</a>
+      <button class="btn primary" type="button" id="mail-open">Enviar ahora</button>
+    </form>
+    {% if mails %}
+    <h3 class="mt">Últimos envíos</h3>
+    <div class="table-wrap nice-scroll" style="max-height:280px; overflow-y:auto;"><table>
+      <thead><tr><th>Fecha</th><th>Asunto</th><th>Estado</th><th>Detalle</th></tr></thead>
+      <tbody>{% for m in mails %}<tr>
+      <td>{{ m.created_at.strftime('%d-%m %H:%M') }}</td><td>{{ m.subject }}</td>
+      <td><span class="pill {{ 'ok' if m.status=='sent' else ('crit' if m.status=='error' else 'warn') }}">{{ 'Enviado' if m.status=='sent' else ('Error' if m.status=='error' else 'Mockup') }}</span></td>
+      <td class="muted" style="font-size:.76rem; max-width:34rem; word-break:break-word;" title="{{ m.detail or '' }}">{{ m.detail or '' }}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card mt">
+  <div class="row between" style="align-items:center; flex-wrap:wrap; gap:.6rem;">
+    <h3 style="margin:0;">Hitos programados</h3>
+    <div class="row" style="gap:.5rem; align-items:center;">
+      {% if es_superadmin %}
+      <nav class="tabs" aria-label="Vista de hitos">
+        <a href="/admin/calendario" class="tab {{ 'active' if not eliminados }}">Vigentes</a>
+        <a href="/admin/calendario?eliminados=1" class="tab {{ 'active' if eliminados }}">Eliminados ({{ borrados|length }})</a>
+      </nav>
+      {% endif %}
+      {% if events and not eliminados %}
+      <form method="post" action="/admin/calendario/borrar-todo"
+            data-confirm="¿Eliminar TODOS los hitos ({{ events|length }})? Dejarán de verse en el calendario y en los correos.{% if es_superadmin %} Podrás restaurarlos desde “Eliminados”.{% endif %}"
+            data-confirm-ok="Eliminar todos" data-confirm-danger>
+        <button class="icon-act danger" type="submit" title="Eliminar todos los hitos">{{ icons.icon('trash', 18) }}<span>Eliminar todos</span></button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  {% if eliminados %}
+  <form method="post" action="/admin/calendario/restaurar"
+        data-confirm="¿Restaurar los hitos marcados? Vuelven al calendario y a los correos." data-confirm-ok="Restaurar">
+    <div class="row" style="gap:.6rem; align-items:center; margin:.6rem 0;">
+      <label class="mail-check mail-all" style="margin:0;"><input type="checkbox" id="restore-todos">
+        <span class="mc-body"><span class="mc-name">Todos los eliminados</span><span class="mc-email" id="restore-count"></span></span></label>
+      <button class="btn primary sm" type="submit" id="restore-btn">{{ icons.icon('undo', 16) }} Restaurar seleccionados</button>
+    </div>
+    <div class="table-wrap nice-scroll" style="max-height:420px; overflow-y:auto;"><table>
+      <thead><tr><th class="c"><span class="sr-only">Seleccionar</span></th><th>Fecha</th><th>Título</th><th>Categoría</th><th>Eliminado</th></tr></thead>
+      <tbody>
+        {% for e in borrados %}
+        <tr><td class="c"><input type="checkbox" class="restore-user" name="ids" value="{{ e.id }}" aria-label="Restaurar {{ e.title }}"></td>
+          <td>{{ e.event_date.strftime('%d/%m/%Y') }}</td><td>{{ e.title }}</td><td>{{ category_labels[e.category.value] }}</td>
+          <td class="muted">{{ e.deleted_at.strftime('%d/%m/%Y %H:%M') }}</td></tr>
+        {% else %}<tr><td colspan="5" class="muted">No hay hitos eliminados.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </form>
+  {% else %}
+  <p class="muted" style="font-size:.78rem; margin:.4rem 0;">Del más reciente al más antiguo. <b>Editar</b> abre el hito para cambiarlo; <b>Eliminar</b> lo quita del calendario y de los correos.</p>
+  <div class="table-wrap nice-scroll" style="max-height:420px; overflow-y:auto;"><table>
+    <thead><tr><th>Fecha</th><th>Hora</th><th>Categoría</th><th>Título</th><th>Descripción</th><th class="c">Acciones</th></tr></thead>
+    <tbody>
+      {% for e in events %}
+      <tr>
+        <td style="white-space:nowrap;">{{ e.event_date.strftime('%d/%m/%Y') }}</td>
+        <td class="muted">{{ e.event_time.strftime('%H:%M') if e.event_time else '—' }}</td>
+        <td><span class="pill">{{ category_labels[e.category.value] }}</span></td>
+        <td><b>{{ e.title }}</b></td>
+        <td class="muted">{{ e.description }}</td>
+        <td class="c">
+          <div class="actions">
+            <button class="icon-act" type="button" title="Editar" data-url="/admin/calendario/{{ e.id }}/editar"
+                    data-hito='{{ {"id": e.id, "fecha": e.event_date.isoformat(), "hora": e.event_time.strftime("%H:%M") if e.event_time else "", "cat": e.category.value, "titulo": e.title, "desc": e.description} | tojson | forceescape }}'
+                    aria-label="Editar {{ e.title }}">{{ icons.icon('edit', 18) }}<span>Editar</span></button>
+            <form method="post" action="/admin/calendario/{{ e.id }}/borrar"
+                  data-confirm="¿Eliminar el hito “{{ e.title }}” ({{ e.event_date.strftime('%d/%m/%Y') }})? Dejará de verse en el calendario y en los correos.{% if es_superadmin %} Podrás restaurarlo desde “Eliminados”.{% endif %}"
+                  data-confirm-ok="Eliminar" data-confirm-danger>
+              <button class="icon-act danger" type="submit" title="Eliminar" aria-label="Eliminar {{ e.title }}">{{ icons.icon('trash', 18) }}<span>Eliminar</span></button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {% else %}<tr><td colspan="6" class="muted">No hay hitos programados.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% endif %}
+</div>
+
+{# Diálogo único para editar un hito #}
+<dialog id="hito-dialog" class="pass-dialog" aria-labelledby="hito-dialog-title">
+  <form method="post" id="hito-form" action="">
+    <h3 id="hito-dialog-title" style="margin-top:0;">Editar hito</h3>
+    <div class="field"><label for="hd-fecha">Fecha <span class="req" aria-hidden="true">*</span></label><input id="hd-fecha" name="event_date" type="date" required></div>
+    <div class="field"><label for="hd-hora">Hora</label><input id="hd-hora" name="event_time" type="time"></div>
+    <div class="field"><label for="hd-cat">Categoría <span class="req" aria-hidden="true">*</span></label>
+      <select id="hd-cat" name="category">{% for c in cats %}<option value="{{ c.value }}">{{ category_labels[c.value] }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="hd-titulo">Título <span class="req" aria-hidden="true">*</span></label><input id="hd-titulo" name="title" required></div>
+    <div class="field"><label for="hd-desc">Descripción</label><textarea id="hd-desc" name="description"></textarea></div>
+    <div class="row" style="justify-content:flex-end; gap:.5rem;">
+      <button class="btn" type="button" id="hito-cancelar">Cancelar</button>
+      <button class="btn primary" type="submit">Guardar cambios</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Modal de envío: título, contenido adicional y anexos -->
+<div class="modal-backdrop" id="mail-modal" role="dialog" aria-modal="true" aria-labelledby="mail-modal-title">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="mail-modal-title">Enviar mailing</h3>
+      <button type="button" class="modal-close" id="mail-close" aria-label="Cerrar">×</button>
+    </div>
+    <form id="mail-send-form" method="post" action="/admin/calendario/mailing" enctype="multipart/form-data">
+      <div class="modal-body">
+        <input type="hidden" name="start" id="m-start">
+        <input type="hidden" name="end" id="m-end">
+        <input type="hidden" name="fmt" id="m-fmt">
+        <input type="hidden" name="to_all" id="m-to-all">
+        <div id="m-recipients"></div>
+
+        <div class="field"><label>Asunto / Título</label>
+          <input name="subject" id="m-subject" placeholder="Asunto del correo" required>
+        </div>
+
+        <div class="field"><label>Aviso adicional (opcional)</label>
+          <textarea name="note" id="m-note" rows="4"
+            placeholder="Escribe aquí cualquier aviso o contenido extra que quieras incluir en el correo..."></textarea>
+        </div>
+
+        {% if anexos.max > 0 %}
+        <div class="field"><label>Anexos (opcional)</label>
+          <input type="file" name="files" id="m-files" multiple accept="{{ anexos.tipos }}"
+                 data-max="{{ anexos.max }}" data-mb="{{ anexos.mb }}" data-total="{{ anexos.total }}" data-tipos="{{ anexos.tipos }}">
+          <div class="attach-list" id="attach-list"></div>
+          <p class="muted" style="margin:.4rem 0 0; font-size:.78rem;">Hasta <b>{{ anexos.max }}</b> archivo(s) · {{ anexos.mb }} MB cada uno ·
+            {{ anexos.total }} MB en total. Tipos: {{ anexos.etiqueta }}.</p>
+        </div>
+        {% endif %}
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn" id="mail-cancel">Cancelar</button>
+        <button type="submit" class="btn primary">Enviar correo</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset('js/restaurar.js') }}"></script>
+<script>
+(function () {
+  // Vista previa: mantiene el enlace actualizado con el formato y las fechas elegidas.
+  var prev = document.getElementById("mail-preview");
+  function updatePreview() {
+    if (!prev) return;
+    var f = (document.getElementById("mail-fmt") || {}).value || "html_visual";
+    var s = (document.getElementById("mail-start") || {}).value || "";
+    var e = (document.getElementById("mail-end") || {}).value || "";
+    var url = "/admin/calendario/preview?fmt=" + encodeURIComponent(f);
+    if (s) url += "&start=" + encodeURIComponent(s);
+    if (e) url += "&end=" + encodeURIComponent(e);
+    prev.href = url;
+  }
+  ["mail-fmt", "mail-start", "mail-end"].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) { el.addEventListener("change", updatePreview); el.addEventListener("input", updatePreview); }
+  });
+  updatePreview();
+
+  var todos = document.getElementById("mail-todos");
+  var lista = document.getElementById("mail-lista");
+  var modal = document.getElementById("mail-modal");
+  var openBtn = document.getElementById("mail-open");
+  var closeBtn = document.getElementById("mail-close");
+  var cancelBtn = document.getElementById("mail-cancel");
+
+  // Barra de carga al generar eventos con IA (interpretación del prompt)
+  var iaForm = document.getElementById("ia-form");
+  if (iaForm) {
+    iaForm.addEventListener("submit", function () {
+      showLoading("Generando eventos con IA", "La IA está interpretando tu texto. Esto puede tomar unos segundos…");
+    });
+  }
+  // Barra de carga al confirmar y cargar los eventos
+  var confirmForm = document.querySelector("form[action='/admin/calendario/ia'] input[name='parsed_json']");
+  if (confirmForm) {
+    var cf = confirmForm.closest("form");
+    if (cf) cf.addEventListener("submit", function () { showLoading("Cargando eventos", "Guardando los eventos en el calendario…"); });
+  }
+
+  // "Todos" marca a todos los activos de la lista y luego se puede desmarcar a
+  // quien no deba recibirlo (ej. todos menos una persona). Marcar o quitar uno a
+  // uno actualiza "Todos" (parcial = estado intermedio). Se envía a los marcados.
+  if (todos) {
+    var usuarios = Array.prototype.slice.call(document.querySelectorAll(".mail-user"));
+    var contador = document.getElementById("mail-count");
+    function sync() {
+      var n = usuarios.filter(function (c) { return c.checked; }).length;
+      todos.checked = n === usuarios.length && n > 0;
+      todos.indeterminate = n > 0 && n < usuarios.length;
+      if (contador) contador.textContent = n + " de " + usuarios.length + " seleccionado(s)";
+    }
+    todos.addEventListener("change", function () {
+      usuarios.forEach(function (c) { c.checked = todos.checked; });
+      sync();
+    });
+    usuarios.forEach(function (c) { c.addEventListener("change", sync); });
+    sync();
+  }
+
+  function todayISO() {
+    var d = new Date();
+    var m = String(d.getMonth() + 1).padStart(2, "0");
+    var day = String(d.getDate()).padStart(2, "0");
+    return d.getFullYear() + "-" + m + "-" + day;
+  }
+
+  function openModal() {
+    document.getElementById("m-start").value = (document.getElementById("mail-start") || {}).value || "";
+    document.getElementById("m-end").value = (document.getElementById("mail-end") || {}).value || "";
+    document.getElementById("m-fmt").value = (document.getElementById("mail-fmt") || {}).value || "html";
+    document.getElementById("m-to-all").value = "";   // siempre a los marcados (Todos solo marca la lista)
+
+    var wrap = document.getElementById("m-recipients");
+    wrap.innerHTML = "";
+    document.querySelectorAll(".mail-user").forEach(function (c) {
+      if (c.checked && !c.disabled) {
+        var h = document.createElement("input");
+        h.type = "hidden"; h.name = "recipient_ids"; h.value = c.value;
+        wrap.appendChild(h);
+      }
+    });
+
+    var subj = document.getElementById("m-subject");
+    if (!subj.value.trim()) {
+      var s = (document.getElementById("mail-start") || {}).value || "";
+      var e = (document.getElementById("mail-end") || {}).value || "";
+      if (s && e) { subj.value = "Calendario XM ISA — " + s + " a " + e; }
+      else if (s) { subj.value = "Calendario XM ISA — desde " + s; }
+      else if (e) { subj.value = "Calendario XM ISA — hasta " + e; }
+      else { subj.value = "Calendario XM ISA — " + todayISO(); }
+    }
+    modal.classList.add("open");
+  }
+
+  function closeModal() { modal.classList.remove("open"); }
+
+  if (openBtn) openBtn.addEventListener("click", openModal);
+  if (closeBtn) closeBtn.addEventListener("click", closeModal);
+  if (cancelBtn) cancelBtn.addEventListener("click", closeModal);
+  if (modal) modal.addEventListener("click", function (e) { if (e.target === modal) closeModal(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeModal(); });
+
+  var filesInput = document.getElementById("m-files");
+  var attachList = document.getElementById("attach-list");
+  function fmtSize(b) {
+    if (b < 1024) return b + " B";
+    if (b < 1048576) return (b / 1024).toFixed(1) + " KB";
+    return (b / 1048576).toFixed(1) + " MB";
+  }
+  function renderFiles() {
+    attachList.innerHTML = "";
+    for (var i = 0; i < filesInput.files.length; i++) {
+      (function (idx) {
+        var f = filesInput.files[idx];
+        var item = document.createElement("div");
+        item.className = "attach-item";
+        var name = document.createElement("span");
+        name.className = "name"; name.textContent = f.name; name.title = f.name;
+        var size = document.createElement("span");
+        size.className = "size"; size.textContent = fmtSize(f.size);
+        var btn = document.createElement("button");
+        btn.type = "button"; btn.textContent = "×"; btn.title = "Quitar";
+        btn.addEventListener("click", function () { removeFile(idx); });
+        item.appendChild(name); item.appendChild(size); item.appendChild(btn);
+        attachList.appendChild(item);
+      })(i);
+    }
+  }
+  // Validación ANTES de enviar (las mismas reglas que el servidor, desde
+  // Configuración → Archivos adjuntos): lo que no cumple no se queda en la lista.
+  function validarAnexos() {
+    if (!filesInput) return;
+    var max = parseInt(filesInput.dataset.max || "0", 10), mb = parseInt(filesInput.dataset.mb || "10", 10);
+    var total = parseInt(filesInput.dataset.total || "15", 10) * 1048576;
+    var tiposOk = (filesInput.dataset.tipos || "").split(",").filter(Boolean);
+    var dt = new DataTransfer(), suma = 0, rechazos = [];
+    for (var i = 0; i < filesInput.files.length; i++) {
+      var f = filesInput.files[i], n = f.name.toLowerCase();
+      var ext = n.lastIndexOf(".") >= 0 ? n.slice(n.lastIndexOf(".")) : "";
+      if (tiposOk.indexOf(ext) < 0) { rechazos.push("“" + f.name + "”: tipo no permitido"); continue; }
+      if (f.size > mb * 1048576) { rechazos.push("“" + f.name + "”: pesa " + fmtSize(f.size) + " (máximo " + mb + " MB)"); continue; }
+      if (dt.files.length >= max) { rechazos.push("“" + f.name + "”: ya hay " + max + " anexo(s), el máximo"); continue; }
+      if (suma + f.size > total) { rechazos.push("“" + f.name + "”: se pasaría del total de " + fmtSize(total)); continue; }
+      suma += f.size; dt.items.add(f);
+    }
+    filesInput.files = dt.files;
+    if (rechazos.length) showToast("No se agregaron: " + rechazos.join(" · ") + ".", "err");
+  }
+  function removeFile(idx) {
+    var dt = new DataTransfer();
+    for (var i = 0; i < filesInput.files.length; i++) {
+      if (i !== idx) dt.items.add(filesInput.files[i]);
+    }
+    filesInput.files = dt.files;
+    renderFiles();
+  }
+  if (filesInput) filesInput.addEventListener("change", function () { validarAnexos(); renderFiles(); });
+
+  // Editar hito: un solo diálogo que se llena con los datos de la fila.
+  var dlg = document.getElementById("hito-dialog");
+  if (dlg) {
+    var hf = document.getElementById("hito-form");
+    document.querySelectorAll("[data-hito]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var h = JSON.parse(b.getAttribute("data-hito"));
+        hf.action = b.getAttribute("data-url");
+        document.getElementById("hd-fecha").value = h.fecha;
+        document.getElementById("hd-hora").value = h.hora;
+        document.getElementById("hd-cat").value = h.cat;
+        document.getElementById("hd-titulo").value = h.titulo;
+        document.getElementById("hd-desc").value = h.desc || "";
+        dlg.showModal();
+        document.getElementById("hd-titulo").focus();
+      });
+    });
+    document.getElementById("hito-cancelar").addEventListener("click", function () { dlg.close(); });
+  }
+
+  // Formato del mailing: explica qué recibe la persona con cada opción.
+  var fmtSel = document.getElementById("mail-fmt"), fmtAyuda = document.getElementById("mail-fmt-ayuda");
+  var AYUDA = {
+    html_month: "El correo muestra el mes completo de la fecha “Desde” como cuadrícula, con los hitos en cada día.",
+    html_visual: "El correo muestra la lista de hitos entre “Desde” y “Hasta”, con su diseño de colores.",
+    pdf: "El sistema genera el calendario del rango en PDF y lo adjunta solo. Para enviar otros archivos usa “Anexos” al enviar."
+  };
+  function ayudaFmt() { if (fmtAyuda) fmtAyuda.textContent = AYUDA[fmtSel.value] || ""; }
+  if (fmtSel) { fmtSel.addEventListener("change", ayudaFmt); ayudaFmt(); }
+})();
+</script>
+{% endblock %}

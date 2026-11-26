@@ -1,0 +1,26 @@
+trigger:
+  branches:
+    include:
+      - master
+
+pool:
+  name: AZ-Nodes-AWS
+
+variables:
+  - group: AWSBuildVariables
+  - group: DockerBuildVariables
+
+resources:
+  repositories:
+    - repository: templates
+      type: git
+      name: Devops_cloud/eks_manifiestos
+      ref: refs/heads/main
+      endpoint: montechelocloud_sc
+
+extends:
+  template: pipelines_templates/Production/eks_intranet-xm.yaml@templates
+  parameters:
+    APP_NAME: 'intranet-xm'
+    BRANCH: 'master'
+    AMBIENTE: 'prd'

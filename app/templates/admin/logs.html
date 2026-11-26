@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}Logs{% endblock %}
+{% block heading %}Logs del sistema{% endblock %}
+{% block subheading %}Un archivo por día ({{ file_name }}) · del más reciente al más antiguo{% endblock %}
+
+{% block content %}
+<div class="card mt">
+  <form method="get" action="/admin/logs" class="filters">
+    <select name="dia" title="Día">
+      {% for d in days %}
+      <option value="{{ d.isoformat() }}" {{ 'selected' if d == day }}>{{ d.strftime('%d/%m/%Y') }}</option>
+      {% else %}
+      <option value="">Sin archivos</option>
+      {% endfor %}
+    </select>
+    {% for lv in levels if lv != 'DEBUG' %}
+    <label>
+      <input type="checkbox" name="nivel" value="{{ lv }}" {{ 'checked' if lv in selected }}>
+      {{ lv }} <span class="muted">({{ counts[lv] }})</span>
+    </label>
+    {% endfor %}
+    <input type="search" name="q" value="{{ q }}" placeholder="Código, módulo, texto o ref" style="min-width:14rem;">
+    <select name="n" title="Líneas">
+      {% for opt in line_options %}<option value="{{ opt }}" {{ 'selected' if opt == n }}>{{ opt }} líneas</option>{% endfor %}
+    </select>
+    <button class="btn sm primary" type="submit">Consultar</button>
+    <a class="btn sm" href="/admin/logs">Limpiar</a>
+    {% if days %}<a class="btn sm" href="/admin/logs/descargar?dia={{ day.isoformat() }}">Descargar .log</a>{% endif %}
+  </form>
+</div>
+
+{# --- Lectura del día según los filtros --- #}
+{% set errores = res.por_nivel.ERROR + res.por_nivel.CRITICAL %}
+<div class="kpi-row mt anim-in">
+  <div class="card glass kpi">
+    <div class="kpi-lbl">Eventos {{ 'filtrados' if (selected or q) else 'del día' }}</div>
+    <div class="kpi-val" data-count="{{ res.total }}">{{ res.total|miles }}</div>
+    <div class="kpi-sub">{{ day.strftime('%d/%m/%Y') }}{{ ' · nivel: ' ~ (selected|sort|join(', ')) if selected }}{{ ' · búsqueda: “' ~ q ~ '”' if q }}</div>
+  </div>
+  <div class="card glass kpi">
+    <div class="kpi-lbl">Errores y críticos</div>
+    <div class="kpi-val" data-count="{{ errores }}">{{ errores }}</div>
+    <div class="kpi-sub">{% if errores %}<span class="pill crit">● {{ res.por_nivel.CRITICAL }} crítico(s) · {{ res.por_nivel.ERROR }} error(es)</span>{% else %}<span class="pill ok">✔ Sin errores</span>{% endif %}</div>
+  </div>
+  <div class="card glass kpi">
+    <div class="kpi-lbl">Advertencias</div>
+    <div class="kpi-val" data-count="{{ res.por_nivel.WARN }}">{{ res.por_nivel.WARN }}</div>
+    <div class="kpi-sub">{% if res.por_nivel.WARN %}<span class="pill warn">⚠ Revisar</span>{% else %}<span class="pill ok">✔ Sin advertencias</span>{% endif %} · {{ res.por_nivel.INFO }} informativo(s)</div>
+  </div>
+  <div class="card glass kpi">
+    <div class="kpi-lbl">Último error</div>
+    {% if res.ultimo_error %}
+    <div class="kpi-val" style="font-size:1.25rem;">{{ res.ultimo_error.ts[11:16] }} · <a href="/admin/logs?dia={{ day.isoformat() }}&q={{ res.ultimo_error.code|urlencode }}&n={{ n }}">{{ res.ultimo_error.code }}</a></div>
+    <div class="kpi-sub" title="{{ res.ultimo_error.message }}">{{ codes[res.ultimo_error.code][0] if res.ultimo_error.code in codes else res.ultimo_error.module }}</div>
+    {% else %}
+    <div class="kpi-val" style="font-size:1.25rem;">—</div>
+    <div class="kpi-sub"><span class="pill ok">✔ Ninguno</span></div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid cols-2 mt">
+  <div class="card glass">
+    <h3 style="margin-top:0;">Eventos por hora</h3>
+    {% set maxh = (res.por_hora | max) or 1 %}
+    <div class="cols24" role="img" aria-label="Eventos por hora del día">
+      {% for v in res.por_hora %}
+      <div class="col24" data-tip="{{ '%02d'|format(loop.index0) }}:00 – {{ '%02d'|format(loop.index0) }}:59&#10;{{ v }} evento(s)">
+        <span style="height:{{ (v / maxh * 100) if v else 0 }}%"></span>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="cols24-axis muted"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>23 h</span></div>
+  </div>
+  <div class="card glass">
+    <h3 style="margin-top:0;">Códigos más frecuentes</h3>
+    {% set maxc = (res.codigos | map(attribute='n') | max) if res.codigos else 1 %}
+    {% for c in res.codigos %}
+    <a class="hbar hbar-link" href="/admin/logs?dia={{ day.isoformat() }}&q={{ c.code|urlencode }}&n={{ n }}"
+       data-tip="{{ c.code }} · {{ c.titulo }}&#10;{{ c.n }} evento(s){% if c.accion %}&#10;Acción: {{ c.accion }}{% endif %}">
+      <div class="hbar-lbl"><span class="hbar-name"><b>{{ c.code }}</b> {{ c.titulo }}</span></div>
+      <div class="hbar-track"><span style="width:{{ c.n / maxc * 100 }}%"></span></div>
+      <div class="hbar-val">{{ c.n }}</div>
+    </a>
+    {% else %}<p class="muted">Sin eventos con estos filtros.</p>{% endfor %}
+    {% if res.modulos %}
+    <p class="muted" style="font-size:.76rem; margin:.6rem 0 0;">Módulos: {% for m in res.modulos %}<b>{{ m.nombre }}</b> {{ m.n }}{{ ' · ' if not loop.last }}{% endfor %}</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card mt">
+  <p class="muted" style="font-size:.78rem; margin-top:0;">
+    {{ rows|length }} evento(s) mostrados · día {{ day.strftime('%d/%m/%Y') }}.
+    Clic en un código para ver solo ese tipo de evento; la columna Acción dice cómo resolverlo.
+  </p>
+  <div class="table-wrap nice-scroll" style="max-height:65vh; overflow-y:auto;"><table>
+    <thead><tr><th>Hora</th><th>Nivel</th><th>Módulo</th><th>Código</th><th>Qué pasó</th><th>Acción</th><th>Ref</th></tr></thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td class="muted" style="white-space:nowrap;">{{ r.ts[11:19] }}</td>
+        <td><span class="pill {{ 'crit' if r.level in ('ERROR', 'CRITICAL') else ('warn' if r.level == 'WARN' else 'ok') }}">{{ r.level }}</span></td>
+        <td class="muted">{{ r.module }}</td>
+        <td style="white-space:nowrap;"><a href="/admin/logs?dia={{ day.isoformat() }}&q={{ r.code|urlencode }}&n={{ n }}"
+               title="{{ codes[r.code][0] if r.code in codes else '' }}">{{ r.code }}</a></td>
+        <td style="word-break:break-word;">{{ r.message }}</td>
+        <td style="font-size:.8rem; word-break:break-word;">{{ r.action or '—' }}</td>
+        <td class="muted"><code>{{ r.ref }}</code></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="muted">Sin eventos con estos filtros.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<details class="card mt">
+  <summary><b>Catálogo de códigos</b> · qué significa cada uno y cómo resolverlo</summary>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Código</th><th>Evento</th><th>Acción sugerida</th></tr></thead>
+    <tbody>
+      {% for code, (title, action) in codes.items() %}
+      <tr><td style="white-space:nowrap;"><code>{{ code }}</code></td><td>{{ title }}</td><td style="font-size:.8rem;">{{ action or 'Informativo' }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</details>
+{% endblock %}
+
+{% block scripts %}<script src="{{ asset('js/viz.js') }}"></script>{% endblock %}

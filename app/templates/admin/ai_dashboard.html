@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}Consumo de IA{% endblock %}
+{% block heading %}Consumo de IA{% endblock %}
+{% block subheading %}Proveedor en uso, tokens y costo del asistente. La configuración está en Administración → Configuración.{% endblock %}
+
+{% macro cop(v) %}{{ v|cop }}{% endmacro %}
+{% macro num(v) %}{{ v|miles }}{% endmacro %}
+{% macro usd(v) %}{{ v|usd }}{% endmacro %}
+{% macro costos(r) %}<span class="muted hbar-cost">{{ usd(r.usd) }} · {{ cop(r.cop) }} COP</span>{% endmacro %}
+
+{% block content %}
+{% set k = data.kpi %}
+{# --- KPIs --- #}
+<div class="kpi-row mt anim-in">
+  <div class="card glass kpi">
+    <div class="kpi-lbl">Proveedor en uso</div>
+    {% if data.proveedor.configurado %}
+    <div class="kpi-val" style="font-size:1.25rem;">{{ data.proveedor.nombre }}</div>
+    <div class="kpi-sub">{{ data.proveedor.modelo }} · embeddings {{ data.proveedor.embeddings }}</div>
+    {% else %}
+    <div class="kpi-val" style="font-size:1.1rem;"><span class="pill warn">⚠ Sin configurar</span></div>
+    <div class="kpi-sub">Sin llave, el asistente responde solo con la base de conocimiento.</div>
+    {% endif %}
+  </div>
+  <div class="card glass kpi">
+    <div class="kpi-lbl">Tokens del mes</div>
+    <div class="kpi-val" data-count="{{ k.tokens_mes }}">{{ num(k.tokens_mes) }}</div>
+    <div class="kpi-sub">Hoy: {{ num(k.tokens_hoy) }} · histórico {{ num(k.tokens_total) }}</div>
+  </div>
+  <div class="card glass kpi">
+    <div class="kpi-lbl">Costo del mes</div>
+    <div class="kpi-pair">
+      <div><div class="kpi-val" data-count="{{ k.costo_mes.usd }}" data-decimals="{{ 4 if k.costo_mes.usd < 1 else 2 }}" data-prefix="US$">{{ usd(k.costo_mes.usd) }}</div><div class="kpi-cur">Se paga en dólares</div></div>
+      <div><div class="kpi-val" data-count="{{ k.costo_mes.cop|round(0) }}" data-prefix="$">{{ cop(k.costo_mes.cop) }}</div><div class="kpi-cur">Equivalente en pesos (COP)</div></div>
+    </div>
+    <div class="kpi-sub" data-tip="Tasa fija configurada en Administración → Configuración → Inteligencia artificial.&#10;No es la TRM del día: actualízala si cambia mucho.">
+      Tasa usada: {{ data.precio.usd_to_cop|cop }} COP por US$1 ⓘ · histórico {{ usd(k.costo_total.usd) }} / {{ cop(k.costo_total.cop) }} COP</div>
+  </div>
+  <div class="card glass kpi">
+    <div class="kpi-lbl">Usuarios con IA este mes</div>
+    <div class="kpi-val" data-count="{{ k.usuarios_mes }}">{{ k.usuarios_mes }}</div>
+    <div class="kpi-sub">
+      {% if k.sin_ia %}<span class="pill crit" title="Llegaron a su tope: sin IA hasta el día 1">⛔ {{ k.sin_ia }} sin IA (tope alcanzado)</span>{% endif %}
+      {% if k.sobre_alerta %}<span class="pill warn" title="Pasaron la alerta de gasto: siguen con IA">⚠ {{ k.sobre_alerta }} {{ "pasó" if k.sobre_alerta == 1 else "pasaron" }} la alerta de gasto</span>{% endif %}
+      {% if not k.sin_ia and not k.sobre_alerta %}<span class="pill ok">✔ Sin alertas</span>{% endif %}
+    </div>
+  </div>
+</div>
+
+{# --- Tendencia --- #}
+<div class="card glass mt">
+  <div class="row between" style="align-items:baseline;">
+    <h3 style="margin:0;">Consumo por día · últimos 30 días</h3>
+    <div class="seg" role="group" aria-label="Medida del gráfico">
+      <button type="button" class="seg-btn" data-serie="tokens" aria-pressed="true">Tokens</button>
+      <button type="button" class="seg-btn" data-serie="usd" aria-pressed="false">USD</button>
+      <button type="button" class="seg-btn" data-serie="cop" aria-pressed="false">COP</button>
+    </div>
+  </div>
+  <p class="muted" style="font-size:.76rem; margin:.3rem 0 0;">Tope por usuario: {{ (num(data.limite) ~ ' tokens al mes') if data.limite else 'sin límite' }}{% if data.alerta_cop %} · alerta de gasto: {{ cop(data.alerta_cop) }} COP{% endif %} · costo a {{ usd(data.precio.price_per_1m_usd) }} por 1M de tokens y {{ data.precio.usd_to_cop|cop }} COP por US$1.</p>
+  <div id="ia-trend" class="viz-host" aria-describedby="ia-trend-table"></div>
+  <details class="mt">
+    <summary class="muted" style="font-size:.8rem;">Ver datos en tabla</summary>
+    <div class="table-wrap nice-scroll" style="max-height:240px; overflow-y:auto;"><table id="ia-trend-table">
+      <thead><tr><th>Día</th><th class="num-col">Tokens</th><th class="num-col">USD</th><th class="num-col">COP</th></tr></thead>
+      <tbody>{% for p in data.serie|reverse %}<tr><td>{{ p.label }}</td><td class="num-col">{{ num(p.tokens) }}</td><td class="num-col">{{ usd(p.usd) }}</td><td class="num-col">{{ cop(p.cop) }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </details>
+</div>
+
+<div class="grid cols-2 mt">
+  {# --- Top usuarios --- #}
+  <div class="card glass">
+    <h3 style="margin-top:0;">Top 10 usuarios que más consumen · este mes</h3>
+    {% set maxu = (data.top_usuarios | map(attribute='tokens') | max) if data.top_usuarios else 1 %}
+    {% for r in data.top_usuarios %}
+    <div class="hbar" data-tip="{{ r.nombre }}&#10;{{ num(r.tokens) }} tokens&#10;{{ usd(r.usd) }} · {{ cop(r.cop) }} COP{% if r.pct_tope is not none %}&#10;{{ '%.0f'|format(r.pct_tope) }}% del tope{% endif %}">
+      <div class="hbar-lbl" title="{{ r.nombre }}"><span class="hbar-name">{{ r.nombre }}</span>{{ costos(r) }}</div>
+      <div class="hbar-track"><span style="width:{{ (r.tokens / maxu * 100) if maxu else 0 }}%"></span></div>
+      <div class="hbar-val">{{ num(r.tokens) }}
+        {% if r.estado == 'sin_ia' %}<span class="pill crit" title="Llegó a su tope: sin IA hasta el día 1">⛔ sin IA</span>
+        {% elif r.estado == 'alerta' %}<span class="pill warn" title="Pasó la alerta de gasto: sigue con IA">⚠ alerta</span>{% endif %}
+      </div>
+    </div>
+    {% else %}<p class="muted">Sin consumo este mes.</p>{% endfor %}
+  </div>
+
+  {# --- Por sección y por modelo --- #}
+  <div class="card glass">
+    <h3 style="margin-top:0;">Por sección · este mes</h3>
+    {% set maxs = (data.por_seccion | map(attribute='tokens') | max) if data.por_seccion else 1 %}
+    {% for r in data.por_seccion %}
+    <div class="hbar" data-tip="{{ r.nombre }}&#10;{{ num(r.tokens) }} tokens&#10;{{ usd(r.usd) }} · {{ cop(r.cop) }} COP">
+      <div class="hbar-lbl"><span class="hbar-name">{{ r.nombre }}</span>{{ costos(r) }}</div>
+      <div class="hbar-track"><span style="width:{{ r.tokens / maxs * 100 }}%"></span></div>
+      <div class="hbar-val">{{ num(r.tokens) }}</div>
+    </div>
+    {% else %}<p class="muted">Sin consumo este mes.</p>{% endfor %}
+    <h3 style="margin-top:1.2rem;">Por modelo · este mes</h3>
+    {% set maxm = (data.por_modelo | map(attribute='tokens') | max) if data.por_modelo else 1 %}
+    {% for r in data.por_modelo %}
+    <div class="hbar" data-tip="{{ r.nombre }}&#10;{{ num(r.tokens) }} tokens&#10;{{ usd(r.usd) }} · {{ cop(r.cop) }} COP">
+      <div class="hbar-lbl"><span class="hbar-name">{{ r.nombre }}</span>{{ costos(r) }}</div>
+      <div class="hbar-track"><span style="width:{{ r.tokens / maxm * 100 }}%"></span></div>
+      <div class="hbar-val">{{ num(r.tokens) }}</div>
+    </div>
+    {% else %}<p class="muted">Sin consumo este mes.</p>{% endfor %}
+  </div>
+</div>
+
+{# --- Detalle filtrable --- #}
+<div class="card mt">
+  <h3 style="margin-top:0;">Detalle de consumo</h3>
+  <form method="get" action="/admin/ia" class="filters">
+    <select name="fu" aria-label="Usuario">
+      <option value="">Todos los usuarios</option>
+      {% for u in all_users %}<option value="{{ u.id }}" {{ 'selected' if filters.fu == (u.id|string) }}>{{ u.full_name or u.email }}</option>{% endfor %}
+    </select>
+    <input type="date" name="fd" value="{{ filters.fd }}" aria-label="Desde">
+    <input type="date" name="fh" value="{{ filters.fh }}" aria-label="Hasta">
+    <select name="fs" aria-label="Sección">
+      <option value="">Todas las secciones</option>
+      {% for f in det.secciones %}<option value="{{ f }}" {{ 'selected' if filters.fs == f }}>{{ feature_label.get(f, f) }}</option>{% endfor %}
+    </select>
+    <button class="btn sm" type="submit">Filtrar</button>
+    <a class="btn sm" href="/admin/ia">Limpiar</a>
+  </form>
+  <p class="muted" style="font-size:.78rem; margin-top:.4rem;">
+    {{ num(det.total) }} tokens · {{ usd(det.costo.usd) }} · {{ cop(det.costo.cop) }} COP · {{ det.registros }} registro(s){{ ' (se muestran los 200 más recientes)' if det.registros > 200 }}.
+    Base de costo: {{ data.precio.price_per_1m_usd|usd }} por 1M de tokens · {{ data.precio.usd_to_cop|cop }} COP por US$1.
+  </p>
+  <div class="table-wrap nice-scroll" style="max-height:360px; overflow-y:auto;"><table>
+    <thead><tr><th>Fecha</th><th>Usuario</th><th>Sección</th><th>Modelo</th><th class="num-col">Tokens</th><th class="num-col">USD</th><th class="num-col">COP</th></tr></thead>
+    <tbody>
+      {% for r in det.filas %}
+      <tr><td class="muted">{{ r.fecha }}</td><td>{{ r.usuario }}</td><td>{{ r.seccion }}</td>
+        <td class="muted">{{ r.modelo }}</td><td class="num-col">{{ num(r.tokens) }}</td><td class="num-col">{{ usd(r.usd) }}</td><td class="num-col">{{ cop(r.cop) }}</td></tr>
+      {% else %}<tr><td colspan="7" class="muted">Sin consumo con estos filtros.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset('js/viz.js') }}"></script>
+<script>
+  (function () {
+    var chart = pulseLineChart(document.getElementById("ia-trend"), {
+      labels: {{ data.serie | map(attribute='label') | list | tojson }},
+      series: {
+        tokens: {{ data.serie | map(attribute='tokens') | list | tojson }},
+        usd: {{ data.serie | map(attribute='usd') | list | tojson }},
+        cop: {{ data.serie | map(attribute='cop') | list | tojson }}
+      },
+      tipo: "tokens",
+      aria: "Consumo por día en los últimos 30 días"
+    });
+    document.querySelectorAll(".seg-btn").forEach(function (b) {
+      b.addEventListener("click", function () {
+        document.querySelectorAll(".seg-btn").forEach(function (o) { o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
+        chart.mostrar(b.dataset.serie);
+      });
+    });
+  })();
+</script>
+{% endblock %}

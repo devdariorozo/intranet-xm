@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Asistente Virtual{% endblock %}
+{% block heading %}Asistente Virtual (IA){% endblock %}
+{% block subheading %}Consulta el modelo de ejecución XM, redacta riesgos y genera actas{% endblock %}
+
+{% import 'partials/icons.html' as icons %}
+{% block content %}
+{% if not ai_access %}
+<div class="card" style="border-left:4px solid var(--crit);">
+  <b>Tu acceso al asistente de IA está desactivado.</b>
+  <p class="muted" style="margin:.3rem 0 0;">Un administrador debe habilitarlo para que puedas hacer consultas.</p>
+</div>
+{% elif not ai_enabled %}
+<div class="card" style="border-left:4px solid var(--warn);">
+  <b>El proveedor de IA no está configurado.</b>
+  <p class="muted" style="margin:.3rem 0 0;">Un administrador puede activarlo en Configuración → Inteligencia artificial. Mientras tanto, el asistente responde con el contenido de la base de conocimiento.</p>
+</div>
+{% endif %}
+
+<div class="card glass mt">
+  <div class="row between">
+    {% if suggestions %}
+    <div class="suggestions">
+      {% for s in suggestions %}<button type="button" class="btn sm">{{ s.text }}</button>{% endfor %}
+    </div>
+    {% else %}<span></span>{% endif %}
+    <form method="post" action="/asistente/limpiar"
+          data-confirm="¿Limpiar la conversación? Se borran tus mensajes y las respuestas de esta pantalla. No se puede deshacer."
+          data-confirm-ok="Limpiar" data-confirm-danger>
+      <button class="btn sm btn-limpiar" type="submit" id="chat-limpiar" {{ 'disabled' if not history }}
+              title="{{ 'Borra la conversación de esta pantalla' if history else 'No hay conversación para limpiar' }}">
+        {{ icons.icon('eraser', 16) }}<span>Limpiar conversación</span></button>
+    </form>
+  </div>
+  {% if kb_reinicio %}
+  <p class="aviso-kb mt" role="status">{{ icons.icon('bell', 16) }}<span>Se actualizó la base de conocimiento: la conversación se reinició para responder con la información nueva.</span></p>
+  {% endif %}
+  <p class="muted nota-kb">Cuando se cargan o actualizan documentos en la base de conocimiento, la conversación se reinicia sola.</p>
+
+  <div id="chat-log" class="chat-log" style="min-height:120px; max-height:52vh; overflow-y:auto;">
+    {% if history %}
+      {% for m in history %}
+        {% if m.role == 'user' %}
+        <div class="msg user">{{ m.content }}</div>
+        {% else %}
+        <div class="msg bot" data-copy="{{ m.content }}">{{ m.content }}
+          {% if m.sources %}<div class="sources">Fuentes: {{ m.sources }}</div>{% endif %}
+          <div class="msg-actions"><button class="copy-btn btn sm" type="button">Copiar</button><button class="dl-btn btn sm" type="button">Descargar PDF</button></div>
+        </div>
+        {% endif %}
+      {% endfor %}
+    {% else %}
+    <div class="msg bot">¡Hola! Soy el asistente de la guía práctica. Pregúntame sobre el proceso de matrícula, criterios de adherencia o pídeme mejorar la redacción de un riesgo.</div>
+    {% endif %}
+  </div>
+
+  <form id="chat-form" data-stream-url="/asistente/stream" data-ext="{{ adjunto_ext }}" data-max="{{ adjunto_max }}"
+        data-label="{{ adjunto_label }}">
+    <div id="chat-chip" class="chat-chip" hidden>
+      <span class="chip-ico" aria-hidden="true">{{ icons.icon('file', 18) }}</span>
+      <span class="chip-txt"><b id="chat-chip-name"></b><span id="chat-chip-size" class="muted"></span></span>
+      <button id="chat-file-clear" class="chip-x" type="button" aria-label="Quitar adjunto" title="Quitar adjunto">×</button>
+    </div>
+    <div class="composer">
+      <div class="attach-wrap">
+        <button id="attach-btn" class="attach-btn" type="button" aria-label="Adjuntar documento"
+                aria-haspopup="true" aria-expanded="false" aria-controls="attach-pop" {{ 'disabled' if not ai_access }}>
+          {{ icons.icon('paperclip', 20) }}</button>
+        <span class="attach-tip" role="tooltip">Adjuntar documento</span>
+        <div id="attach-pop" class="attach-pop" hidden>
+          <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="Elegir o arrastrar un documento">
+            <span class="dz-ico" aria-hidden="true">{{ icons.icon('upload', 26) }}</span>
+            <b>Arrastra aquí tu documento</b>
+            <span>o haz clic para elegirlo</span>
+            <span class="dz-reglas">{{ adjunto_label }} · máximo {{ (adjunto_max // 1048576) }} MB</span>
+          </div>
+          <p id="attach-err" class="attach-err" role="alert" hidden></p>
+        </div>
+      </div>
+      <input id="chat-input" name="message" maxlength="{{ max_pregunta }}" data-riesgo-min="{{ riesgo_min }}" data-riesgo-max="{{ riesgo_max }}" placeholder="{{ 'Asistente desactivado para tu usuario' if not ai_access else 'Escribe tu pregunta…' }}" autocomplete="off" {{ 'disabled' if not ai_access }}>
+      <button id="risk-btn" class="btn risk-btn" type="button" disabled
+              data-tip-on="Reescribe tu texto como un riesgo según el estándar de XM: causa, evento, consecuencia, responsable y causa raíz"
+              data-tip-off="Escribe el riesgo en al menos {{ riesgo_min }} palabras para poder mejorarlo"
+              data-tip-pregunta="Eso parece una pregunta: usa Enviar"
+              data-tip-largo="Texto muy largo para un riesgo (máximo {{ '{:,}'.format(riesgo_max).replace(',', '.') }} caracteres): escribe uno a la vez o adjunta el documento"
+              data-tip-adjunto="Mejorar riesgo trabaja con el texto escrito: quita el adjunto o usa Enviar"
+              title="Escribe el riesgo en al menos {{ riesgo_min }} palabras para poder mejorarlo">{{ icons.icon('shield', 17) }}<span>Mejorar riesgo</span></button>
+      <button class="btn primary send-btn" type="submit" disabled title="Envía tu pregunta o instrucción al asistente (por ejemplo: resume, redacta un acta), con o sin documento adjunto"
+              aria-label="Enviar">{{ icons.icon('send', 18) }}<span>Enviar</span></button>
+    </div>
+    <input id="chat-file" type="file" accept="{{ adjunto_ext }}" hidden {{ 'disabled' if not ai_access }}>
+  </form>
+  <p class="muted" style="font-size:.76rem; margin-top:.6rem;">
+    Adjunta una transcripción, acta o documento y pregunta sobre él, o pide una redacción / esquema de acta.
+    También puedes arrastrar el archivo sobre el chat. Consumo del mes: {{ token_used|miles }} tokens.
+  </p>
+</div>
+{% endblock %}

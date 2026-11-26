@@ -1,0 +1,29 @@
+# Despliegue opcional con Docker: solo la app (la base de datos es EXTERNA).
+# La configuración (SMTP, IA, app, admin) vive en la tabla `settings` de MySQL.
+# Uso:  docker compose up -d --build
+services:
+  app:
+    build: .
+    image: intranet-xm:latest
+    env_file:
+      - .env                      # aporta DB_ENGINE/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME
+    environment:
+      # Dentro del contenedor "127.0.0.1" es el propio contenedor; para llegar al
+      # MySQL del host se usa host.docker.internal (Docker Desktop / host-gateway).
+      DB_HOST: host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8000:8000"
+    volumes:
+      - appdata:/app/data         # persiste uploads y datos de la app
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health').status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    restart: unless-stopped
+
+volumes:
+  appdata:

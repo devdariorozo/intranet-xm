@@ -1,0 +1,240 @@
+{% extends "base.html" %}
+{% import 'partials/icons.html' as icons %}
+{% block title %}Usuarios{% endblock %}
+{% block heading %}Usuarios{% endblock %}
+{% block subheading %}Gestión de cuentas y roles{% endblock %}
+
+{% block content %}
+<div class="card glass mt" id="nuevo-usuario">
+  <h3>Nuevo usuario</h3>
+  {% if errores %}<p class="form-err" role="alert">No se creó el usuario: revisa los campos marcados. Tus datos se conservaron{{ ' (la contraseña se vuelve a escribir por seguridad)' if form }}.</p>{% endif %}
+  <form method="post" action="/admin/usuarios/crear" novalidate>
+    <div class="grid cols-3">
+      <div class="field {{ 'has-err' if errores.email }}"><label for="nu-email">Correo <span class="req" aria-hidden="true">*</span></label>
+        <input id="nu-email" name="email" type="email" required value="{{ form.email or '' }}" autocomplete="off"
+               {% if errores.email %}aria-invalid="true" aria-describedby="nu-email-err"{% endif %}>
+        {% if errores.email %}<span class="field-err" id="nu-email-err">{{ errores.email }}</span>{% endif %}</div>
+      <div class="field {{ 'has-err' if errores.full_name }}"><label for="nu-nombre">Nombre completo <span class="req" aria-hidden="true">*</span></label>
+        <input id="nu-nombre" name="full_name" required value="{{ form.full_name or '' }}"
+               {% if errores.full_name %}aria-invalid="true" aria-describedby="nu-nombre-err"{% endif %}>
+        {% if errores.full_name %}<span class="field-err" id="nu-nombre-err">{{ errores.full_name }}</span>{% endif %}</div>
+      <div class="field {{ 'has-err' if errores.password }}"><label for="nuevo-pass">Contraseña <span class="req" aria-hidden="true">*</span></label>
+        <input id="nuevo-pass" name="password" type="password" required autocomplete="new-password" data-password
+               {% if errores.password %}aria-invalid="true"{% endif %}>
+        {% if errores.password %}<span class="field-err">{{ errores.password }}</span>{% endif %}</div>
+      <div class="field"><label for="nu-rol">Rol <span class="req" aria-hidden="true">*</span></label>
+        <select id="nu-rol" name="role">{% for r in roles|reverse %}<option value="{{ r }}" {{ 'selected' if form.role == r }}>{{ role_label[r] }}</option>{% endfor %}</select>
+      </div>
+      <div class="field"><label for="nu-op">Rol operativo</label>
+        <select id="nu-op" name="operative_role">{% for r in oroles %}<option value="{{ r.value }}" {{ 'selected' if form.operative_role == r.value }}>{{ r.value|capitalize }}</option>{% endfor %}</select>
+      </div>
+    </div>
+    <button class="btn primary sm" type="submit">Crear usuario</button>
+    <p class="muted" style="font-size:.74rem;"><span class="req">*</span> Obligatorio. Ejemplo de contraseña válida: Ejemplo#2026.</p>
+  </form>
+</div>
+
+<div class="card mt">
+  <h3>Importar usuarios (CSV / Excel)</h3>
+  <p class="muted">Columnas: <code>email, full_name, role, operative_role, password</code>.
+    Acepta solo <code>.csv</code> (UTF-8) o <code>.xlsx</code>, de hasta 1 MB y 2.000 filas, con esas 5 columnas en el encabezado;
+    si el archivo no cumple, no se importa nada. Se omiten correos ya existentes y
+    contraseñas que no cumplan la política (mínimo 8 caracteres, mayúscula, minúscula, número y carácter especial).
+    Se reconoce <code>Colaborador/Admin</code> y <code>Facilitador Metodológico / Gestor de Proyecto</code>.</p>
+  <form method="post" action="/admin/usuarios/importar" enctype="multipart/form-data" class="row">
+    <input name="file" type="file" accept=".csv,.xlsx" required style="flex:1;">
+    <button class="btn sm" type="submit">Importar</button>
+  </form>
+</div>
+
+<div class="card mt">
+  <div class="row between" style="align-items:center; flex-wrap:wrap; gap:.6rem;">
+    {% if es_superadmin %}
+    <nav class="tabs" aria-label="Vista de usuarios">
+      <a href="/admin/usuarios" class="tab {{ 'active' if not eliminados }}" {{ 'aria-current=page' if not eliminados }}>Usuarios</a>
+      <a href="/admin/usuarios?eliminados=1" class="tab {{ 'active' if eliminados }}" {{ 'aria-current=page' if eliminados }}>Eliminados ({{ n_eliminados }})</a>
+    </nav>
+    {% endif %}
+    <p class="muted users-help">
+      <b>Acceso:</b> si está apagado, la persona no puede ingresar (conserva sus datos).
+      <b>Asistente IA:</b> permite o bloquea solo el asistente.
+      <b>Eliminar:</b> la saca de la lista y no podrá ingresar.{% if es_superadmin %} No se borra su historial: se restaura desde “Eliminados”.{% endif %}
+    </p>
+  </div>
+  {% if eliminados %}
+  <form method="post" action="/admin/usuarios/restaurar" id="restore-form"
+        data-confirm="¿Restaurar a los usuarios marcados? Volverán a la lista como INACTIVOS; actívalos cuando corresponda." data-confirm-ok="Restaurar">
+  <div class="row" style="gap:.6rem; align-items:center; margin:.6rem 0;">
+    <label class="mail-check mail-all" style="margin:0;"><input type="checkbox" id="restore-todos">
+      <span class="mc-body"><span class="mc-name">Todos los eliminados</span>
+        <span class="mc-email" id="restore-count" aria-live="polite"></span></span></label>
+    <button class="btn primary sm" type="submit" id="restore-btn">{{ icons.icon('undo', 16) }} Restaurar seleccionados</button>
+  </div>
+  {% endif %}
+  <div class="table-wrap">
+    <table class="users-table">
+      <thead><tr>{% if eliminados %}<th class="c"><span class="sr-only">Seleccionar</span></th>{% endif %}<th>Usuario</th><th>Rol</th><th>Rol operativo</th>
+        {% if not eliminados %}<th class="c">Acceso</th><th class="c">Asistente IA</th>{% else %}<th>Eliminado</th>{% endif %}
+        <th class="c">Acciones</th></tr></thead>
+      <tbody>
+        {% for u in users %}
+        {% set locked = u.id == user.id %}
+        {% set nombre = u.full_name or u.email %}
+        <tr>
+          {% if eliminados %}<td class="c"><input type="checkbox" class="restore-user" name="ids" value="{{ u.id }}" aria-label="Restaurar a {{ nombre }}"></td>{% endif %}
+          <td><div class="u-name">{{ u.full_name or '—' }}{% if locked %} <span class="pill brand">Tú</span>{% endif %}</div>
+              <div class="u-mail muted">{{ u.email }}</div>
+              {% if u.id in bloqueadas and not eliminados %}<span class="pill crit" title="Bloqueada por intentos fallidos de inicio de sesión">Bloqueada hasta {{ bloqueadas[u.id].strftime('%H:%M') }}</span>{% endif %}</td>
+          <td>
+            {% if locked or eliminados %}
+            <span class="pill brand">{{ role_label.get(u.rol_id, "Rol " ~ u.rol_id) }}</span>
+            {% if locked and roles %}
+            <form method="post" action="/admin/usuarios/{{ u.id }}/rol" class="self-role"
+                  data-confirm="Vas a cambiar tu propio rol y perderás de inmediato los permisos del actual. Para recuperarlo, otra persona tendrá que devolvértelo. ¿Continuar?"
+                  data-confirm-ok="Cambiar mi rol" data-confirm-danger>
+              <label class="sr-only" for="self-role">Cambiar mi rol</label>
+              <select id="self-role" name="role">
+                {% for r in roles if r != u.rol_id %}<option value="{{ r }}">{{ role_label[r] }}</option>{% endfor %}
+              </select>
+              <button class="btn sm" type="submit">Cambiarme</button>
+            </form>
+            {% endif %}
+            {% else %}
+            <form method="post" action="/admin/usuarios/{{ u.id }}/rol">
+              <label class="sr-only" for="rol-{{ u.id }}">Rol de {{ nombre }}</label>
+              <select id="rol-{{ u.id }}" name="role" onchange="this.form.requestSubmit()">
+                {% for r in roles %}<option value="{{ r }}" {{ 'selected' if u.rol_id==r }}>{{ role_label[r] }}</option>{% endfor %}
+              </select>
+            </form>
+            {% endif %}
+          </td>
+          <td>
+            {% if locked or eliminados %}{{ u.operative_role.value|capitalize }}{% else %}
+            <form method="post" action="/admin/usuarios/{{ u.id }}/rol">
+              <label class="sr-only" for="op-{{ u.id }}">Rol operativo de {{ nombre }}</label>
+              <select id="op-{{ u.id }}" name="operative_role" onchange="this.form.requestSubmit()">
+                {% for r in oroles %}<option value="{{ r.value }}" {{ 'selected' if u.operative_role.value==r.value }}>{{ r.value|capitalize }}</option>{% endfor %}
+              </select>
+            </form>
+            {% endif %}
+          </td>
+          {% if not eliminados %}
+          <td class="c">
+            <form method="post" action="/admin/usuarios/{{ u.id }}/toggle"
+                  {% if u.is_active %}data-confirm="¿Desactivar el acceso de {{ nombre }}? No podrá ingresar hasta que lo actives de nuevo. Sus datos se conservan." data-confirm-ok="Desactivar acceso" data-confirm-danger{% endif %}>
+              <button type="submit" class="switch {{ 'on' if u.is_active else 'off' }}" role="switch"
+                      aria-checked="{{ 'true' if u.is_active else 'false' }}" {{ 'disabled' if locked }}
+                      aria-label="Acceso de {{ nombre }}: {{ 'activo' if u.is_active else 'inactivo' }}"
+                      title="{{ 'Tu propia cuenta' if locked else ('Clic para desactivar el acceso' if u.is_active else 'Clic para activar el acceso') }}">
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+                <span class="switch-text">{{ 'Activo' if u.is_active else 'Inactivo' }}</span>
+              </button>
+            </form>
+          </td>
+          <td class="c">
+            <form method="post" action="/admin/usuarios/{{ u.id }}/ia-toggle">
+              <button type="submit" class="switch {{ 'on' if u.ai_access else 'off' }}" role="switch"
+                      aria-checked="{{ 'true' if u.ai_access else 'false' }}" {{ 'disabled' if locked }}
+                      aria-label="Asistente IA de {{ nombre }}: {{ 'permitido' if u.ai_access else 'bloqueado' }}"
+                      title="{{ 'Tu propia cuenta' if locked else ('Clic para bloquear el asistente' if u.ai_access else 'Clic para permitir el asistente') }}">
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+                <span class="switch-text">{{ 'Permitido' if u.ai_access else 'Bloqueado' }}</span>
+              </button>
+            </form>
+          </td>
+          {% else %}
+          <td class="muted">{{ u.deleted_at.strftime('%d/%m/%Y %H:%M') }}</td>
+          {% endif %}
+          <td class="c">
+            <div class="actions">
+            {% if eliminados %}
+              <span class="muted" style="font-size:.78rem;">Márcalo y usa “Restaurar seleccionados”</span>
+            {% elif locked %}
+              <span class="muted" style="font-size:.78rem;">Tu contraseña se cambia en <a href="/perfil">Perfil</a></span>
+            {% else %}
+              {% if u.id in bloqueadas %}
+              <form method="post" action="/admin/usuarios/{{ u.id }}/desbloquear">
+                <button class="icon-act" type="submit" title="Quitar el bloqueo por intentos fallidos"
+                        aria-label="Desbloquear a {{ nombre }}">{{ icons.icon('unlock', 18) }}<span>Desbloquear</span></button>
+              </form>
+              {% endif %}
+              <button class="icon-act" type="button" data-pass-user="{{ u.id }}" data-pass-name="{{ nombre }}"
+                      data-url="/admin/usuarios/{{ u.id }}/reset" title="Asignar una contraseña nueva"
+                      aria-label="Asignar una contraseña nueva a {{ nombre }}">{{ icons.icon('key', 18) }}<span>Contraseña</span></button>
+              <form method="post" action="/admin/usuarios/{{ u.id }}/borrar"
+                    data-confirm="¿Eliminar a {{ nombre }}? Saldrá de la lista y no podrá ingresar.{% if es_superadmin %} No se borra su historial ni su consumo de IA: podrás restaurarlo desde “Eliminados”.{% endif %}"
+                    data-confirm-ok="Eliminar" data-confirm-danger>
+                <button class="icon-act danger" type="submit" title="Eliminar" aria-label="Eliminar a {{ nombre }}">{{ icons.icon('trash', 18) }}<span>Eliminar</span></button>
+              </form>
+            {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="muted">{{ 'No hay usuarios eliminados.' if eliminados else 'No hay usuarios.' }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if eliminados %}</form>{% endif %}
+</div>
+
+{# Diálogo único para asignar contraseña (se llena con la persona elegida) #}
+<dialog id="pass-dialog" class="pass-dialog" aria-labelledby="pass-dialog-title">
+  <form method="post" id="pass-dialog-form" action="">
+    <h3 id="pass-dialog-title" style="margin-top:0;">Asignar contraseña</h3>
+    <p class="muted" style="font-size:.82rem;">Para <b id="pass-dialog-name"></b>. Después compártela por un canal seguro (no por el mismo correo) y pídele cambiarla en su Perfil.</p>
+    <div class="field"><label for="pass-dialog-input">Contraseña nueva</label>
+      <input id="pass-dialog-input" name="password" type="password" autocomplete="new-password" required data-password></div>
+    <div class="row" style="gap:.5rem; flex-wrap:wrap;">
+      <button class="btn sm" type="button" id="pass-generar">{{ icons.icon('shield', 16) }} Generar segura</button>
+      <button class="btn sm" type="button" id="pass-copiar">{{ icons.icon('copy', 16) }} Copiar</button>
+    </div>
+    <div class="row mt" style="justify-content:flex-end; gap:.5rem;">
+      <button class="btn" type="button" id="pass-cancelar" formnovalidate>Cancelar</button>
+      <button class="btn primary" type="submit">Guardar contraseña</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset('js/restaurar.js') }}"></script>
+<script>
+  // Diálogo "Asignar contraseña": un solo diálogo para todas las filas.
+  (function () {
+    var dlg = document.getElementById("pass-dialog");
+    if (!dlg) return;
+    var form = document.getElementById("pass-dialog-form");
+    var input = document.getElementById("pass-dialog-input");
+    var nombre = document.getElementById("pass-dialog-name");
+    function avisar() { input.dispatchEvent(new Event("input", { bubbles: true })); }
+    document.querySelectorAll("[data-pass-user]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        form.action = b.getAttribute("data-url");
+        nombre.textContent = b.getAttribute("data-pass-name");
+        input.value = ""; input.type = "password"; avisar();
+        dlg.showModal(); input.focus();
+      });
+    });
+    document.getElementById("pass-cancelar").addEventListener("click", function () { dlg.close(); });
+    // Genera una clave que cumple la política: 14 caracteres con mayúscula,
+    // minúscula, número y especial, con aleatoriedad criptográfica.
+    document.getElementById("pass-generar").addEventListener("click", function () {
+      var grupos = ["ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnopqrstuvwxyz", "23456789", "#$%&*!@?+-"];
+      var todos = grupos.join(""), out = [];
+      function al(cs) { var r = new Uint32Array(1); crypto.getRandomValues(r); return cs[r[0] % cs.length]; }
+      grupos.forEach(function (g) { out.push(al(g)); });
+      while (out.length < 14) out.push(al(todos));
+      for (var i = out.length - 1; i > 0; i--) { var r = new Uint32Array(1); crypto.getRandomValues(r); var j = r[0] % (i + 1); var t = out[i]; out[i] = out[j]; out[j] = t; }
+      input.value = out.join(""); input.type = "text"; avisar(); input.focus();
+    });
+    document.getElementById("pass-copiar").addEventListener("click", function () {
+      if (!input.value) return;
+      var ok = function () { showToast("Contraseña copiada. Compártela por un canal seguro.", "ok"); };
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(input.value).then(ok);
+      else { input.type = "text"; input.select(); document.execCommand("copy"); ok(); }
+    });
+  })();
+</script>
+{% endblock %}

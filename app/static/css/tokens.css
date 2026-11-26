@@ -1,0 +1,132 @@
+/* ==========================================================================
+   PULSE — Design tokens · Identidad Grupo COS (blanco + rojo)
+   Rojo corporativo #CA272E · vino #7F1929 · negro #1C1B1B (tomados de
+   groupcosbpo.com). Tres estados de tema: claro (:root), oscuro por
+   preferencia del sistema, y override explícito con [data-theme].
+   ========================================================================== */
+
+:root {
+  /* Marca (rojo Grupo COS) */
+  --brand: #ca272e;          /* rojo corporativo */
+  --brand-ink: #9e1b22;      /* rojo más oscuro para textos/enlaces sobre blanco */
+  --brand-2: #e0474d;        /* rojo claro para degradados */
+
+  /* Superficies (modo claro) */
+  --bg: #f5f2f2;
+  --bg-grad-1: #fbeaea;
+  --bg-grad-2: #f4ecec;
+  --surface: #ffffff;
+  --surface-2: #f7f1f1;
+  --ink: #1c1b1b;
+  --ink-soft: #58504f;
+  --ink-faint: #8a8180;
+  --line: #e3dcdc;
+  --series-1: #2a78d6;       /* gráficos: serie de datos (validada; no compite con rojo de marca ni de estado) */
+
+  /* Liquid glass (modo claro) */
+  --glass-bg: rgba(255, 255, 255, 0.58);
+  --glass-bg-2: rgba(255, 255, 255, 0.32);
+  --glass-border: rgba(255, 255, 255, 0.7);
+  --glass-shadow: 0 10px 40px rgba(80, 20, 25, 0.14);
+  --glass-hi: rgba(255, 255, 255, 0.92);
+  --glass-inner: rgba(255, 255, 255, 0.5);
+  --glass-blur: 20px;
+
+  /* Orbes de luz del fondo (tonos rojo/vino de la marca) */
+  --orb-1: rgba(202, 39, 46, 0.30);
+  --orb-2: rgba(127, 25, 41, 0.24);
+  --orb-3: rgba(224, 71, 77, 0.20);
+
+  /* Semánticos (crítico en rojo profundo, distinto del rojo de marca) */
+  --ok: #167a3d;   --ok-soft: #e0f2e6;
+  --warn: #9a6200; --warn-soft: #fdf0d7;
+  --crit: #a01118; --crit-soft: #fbe3e4;
+
+  /* Categorías del calendario (colores distintos entre sí, funcionales) */
+  --cat-diaria: #c2359c;
+  --cat-semanal: #2e6fd8;
+  --cat-mensual: #7a5cff;
+  --cat-cierre: #e0952b;
+  --cat-recordatorio: #16a394;
+  --cat-matricula: #ca272e;
+
+  --radius: 14px;
+  --radius-sm: 9px;
+  --shadow: 0 4px 20px rgba(80, 20, 25, 0.08);
+  --font: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+}
+
+/* Modo oscuro por preferencia del sistema (sin override explícito) */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --brand: #f2606a;        /* rojo brillante que resalta sobre fondo oscuro */
+    --brand-ink: #ff9aa0;    /* rojo claro para enlaces sobre oscuro */
+    --brand-2: #c8353d;
+
+    --bg: #141011;
+    --bg-grad-1: #2a1315;
+    --bg-grad-2: #1d1214;
+    --surface: #1e1a1b;
+    --surface-2: #282122;
+    --ink: #f2ecec;
+    --ink-soft: #c2b6b6;
+    --ink-faint: #8b8080;
+    --line: #392f30;
+    --series-1: #3987e5;
+
+    --glass-bg: rgba(42, 32, 33, 0.52);
+    --glass-bg-2: rgba(42, 32, 33, 0.22);
+    --glass-border: rgba(220, 150, 150, 0.20);
+    --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+    --glass-hi: rgba(255, 190, 190, 0.30);
+    --glass-inner: rgba(255, 150, 150, 0.12);
+
+    --ok: #5fc98a;   --ok-soft: #16311f;
+    --warn: #e2b45c; --warn-soft: #33290f;
+    --crit: #ef8a8a; --crit-soft: #3a1a1a;
+    --shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
+
+    --orb-1: rgba(220, 55, 62, 0.34);
+    --orb-2: rgba(150, 30, 48, 0.28);
+    --orb-3: rgba(200, 70, 76, 0.22);
+  }
+}
+
+/* Override explícito: oscuro (gana sobre el SO en claro) */
+:root[data-theme="dark"] {
+  --brand: #f2606a;
+  --brand-ink: #ff9aa0;
+  --brand-2: #c8353d;
+
+  --bg: #141011;
+  --bg-grad-1: #2a1315;
+  --bg-grad-2: #1d1214;
+  --surface: #1e1a1b;
+  --surface-2: #282122;
+  --ink: #f2ecec;
+  --ink-soft: #c2b6b6;
+  --ink-faint: #8b8080;
+  --line: #392f30;
+  --series-1: #3987e5;
+
+  --glass-bg: rgba(42, 32, 33, 0.52);
+  --glass-bg-2: rgba(42, 32, 33, 0.22);
+  --glass-border: rgba(220, 150, 150, 0.20);
+  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  --glass-hi: rgba(255, 190, 190, 0.30);
+  --glass-inner: rgba(255, 150, 150, 0.12);
+
+  --ok: #5fc98a;   --ok-soft: #16311f;
+  --warn: #e2b45c; --warn-soft: #33290f;
+  --crit: #ef8a8a; --crit-soft: #3a1a1a;
+  --shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
+
+  --orb-1: rgba(220, 55, 62, 0.34);
+  --orb-2: rgba(150, 30, 48, 0.28);
+  --orb-3: rgba(200, 70, 76, 0.22);
+}
+
+/* Override explícito: claro (gana incluso si el SO está en oscuro) */
+:root[data-theme="light"] {
+  /* usa los valores base de :root — nada que redefinir */
+}

@@ -1,0 +1,36 @@
+# Desarrollo LOCAL con Docker (no lo usa Cloud: el de despliegue es docker-compose.yml).
+#
+# - Usa la misma imagen del Dockerfile (sin tocarlo) y el mismo .env de siempre.
+# - Red del equipo (network_mode: host): el contenedor ve tu MySQL local en
+#   127.0.0.1 tal cual (MySQL escucha solo en 127.0.0.1) y la app queda en
+#   http://localhost:9000, como sin Docker. No corras a la vez el uvicorn local.
+# - El código, las migraciones, los seeds y data/ se montan desde tu carpeta:
+#   los cambios se ven al guardar (--reload) y los logs quedan en data/logs/.
+#
+# Uso:
+#   docker compose -f docker-compose-local.yml up --build      # primera vez o si cambia requirements.txt
+#   docker compose -f docker-compose-local.yml up              # el día a día
+#   docker compose -f docker-compose-local.yml down            # apagar
+# Base vacía: al arrancar, la app aplica sola migraciones/ (estructura) y seeds/ (datos base).
+services:
+  app:
+    build: .
+    image: intranet-xm:local
+    container_name: intranet-xm-local
+    env_file:
+      - .env                      # DB_ENGINE/DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME
+    network_mode: host
+    user: "${UID:-1000}:${GID:-1000}"   # escribe en data/ con tu usuario
+    volumes:
+      - ./app:/app/app
+      - ./migraciones:/app/migraciones
+      - ./seeds:/app/seeds
+      - ./data:/app/data
+    command: ["uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "9000",
+              "--reload", "--reload-dir", "app"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:9000/health').status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 25s

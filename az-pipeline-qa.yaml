@@ -1,0 +1,26 @@
+trigger:
+  branches:
+    include:
+      - quality
+
+pool:
+  name: AZ-Nodes-AWS
+
+variables:
+  - group: AWSBuildVariables
+  - group: DockerBuildVariables
+
+resources:
+  repositories:
+    - repository: templates
+      type: git
+      name: Devops_cloud/eks_manifiestos
+      ref: refs/heads/main
+      endpoint: montechelocloud_sc
+
+extends:
+  template: pipelines_templates/Quality/eks_intranet-xm.yaml@templates
+  parameters:
+    APP_NAME: 'intranet-xm'
+    BRANCH: 'quality'
+    AMBIENTE: 'qa'

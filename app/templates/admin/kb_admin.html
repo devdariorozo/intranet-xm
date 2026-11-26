@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% import 'partials/icons.html' as icons %}
+{% block title %}Base de conocimiento{% endblock %}
+{% block heading %}Base de conocimiento{% endblock %}
+{% block subheading %}Documentos, system prompt y preguntas sugeridas del asistente{% endblock %}
+
+{% block content %}
+<div class="grid cols-2 mt">
+  <div class="card glass">
+    <h3>Cargar documento</h3>
+    <p class="muted">Tipos: {{ kb_tipos_etiqueta }} · hasta {{ kb_max_mb }} MB. Se indexa para el asistente y se guarda el archivo original.</p>
+    <form method="post" action="/admin/kb/subir" enctype="multipart/form-data">
+      <div class="field"><label>Título (opcional)</label><input name="title"></div>
+      <div class="field"><label>Archivo</label><input name="file" type="file" accept="{{ kb_tipos }}" required></div>
+      <button class="btn primary sm" type="submit">Subir e indexar</button>
+    </form>
+    {% if not ai_enabled %}<p class="muted" style="font-size:.78rem;">Sin proveedor de IA la indexación usa coincidencia léxica (sin embeddings).</p>{% endif %}
+  </div>
+
+  <div class="card glass">
+    <h3>System prompt del asistente</h3>
+    <form method="post" action="/admin/kb/prompt">
+      <div class="field">
+        <textarea name="system_prompt" style="min-height:260px;" placeholder="Escribe aquí las instrucciones del asistente…">{{ system_prompt }}</textarea>
+        <span class="muted" style="font-size:.74rem;">Sin límite de caracteres: puedes incluir prompts extensos (miles de caracteres).</span>
+      </div>
+      <button class="btn primary sm" type="submit">Guardar prompt</button>
+    </form>
+  </div>
+</div>
+
+<div class="card mt">
+  <div class="row between" style="align-items:center; flex-wrap:wrap; gap:.6rem;">
+    <h3 style="margin:0;">Documentos del asistente</h3>
+    <div class="row" style="gap:.5rem; align-items:center;">
+      {% if es_superadmin %}
+      <nav class="tabs" aria-label="Vista de documentos">
+        <a href="/admin/kb" class="tab {{ 'active' if not eliminados }}">Vigentes</a>
+        <a href="/admin/kb?eliminados=1" class="tab {{ 'active' if eliminados }}">Eliminados ({{ borrados|length }})</a>
+      </nav>
+      {% endif %}
+      {% if docs and not eliminados %}
+      <form method="post" action="/admin/kb/reindexar-todo"
+            data-confirm="¿Reindexar todos los documentos? Se vuelven a calcular sus huellas de búsqueda con la configuración de IA actual; puede tardar unos minutos." data-confirm-ok="Reindexar todos">
+        <button class="icon-act" type="submit" title="Volver a calcular la búsqueda de todos los documentos">{{ icons.icon('refresh', 18) }}<span>Reindexar todos</span></button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  {% if docs and not eliminados %}
+  <div class="kb-salud {{ 'warn' if por_reindexar else ('info' if not modelo_actual else 'ok') }}" role="status">
+    {% if not modelo_actual %}
+      {{ icons.icon('alert', 18) }}<span><b>Sin proveedor de IA:</b> el asistente busca por palabras exactas. Al configurarlo, reindexa todos.</span>
+    {% elif por_reindexar %}
+      {{ icons.icon('alert', 18) }}<span><b>{{ por_reindexar }} de {{ docs|length }} documento(s) necesitan reindexar</b> para que el asistente los encuentre por significado
+        (modelo actual: {{ modelo_actual }}). Usa <b>Reindexar todos</b> o el botón de cada fila.</span>
+    {% else %}
+      {{ icons.icon('check', 18) }}<span><b>Todo al día:</b> los {{ docs|length }} documento(s) están indexados con {{ modelo_actual }}.</span>
+    {% endif %}
+    {% if sin_original %}<span class="kb-salud-extra">· {{ sin_original }} sin archivo original: vuelve a subirlos para recuperar sus enlaces.</span>{% endif %}
+  </div>
+  {% endif %}
+  <p class="muted users-help" style="margin-top:.5rem;">
+    Al subir un documento, el sistema lo <b>indexa</b>: lo parte en fragmentos y calcula su huella de búsqueda con el modelo de IA configurado.
+    La columna <b>Búsqueda</b> dice si está <i>Al día</i> o qué falta; pasa el mouse sobre el estado para ver el detalle.
+    Hay que <b>reindexar</b> cuando la IA no respondió al subirlo o cuando cambia el proveedor o el modelo de embeddings.
+    <b>Reindexar</b> vuelve a leer el <b>archivo original</b> (con sus enlaces). <b>Eliminar</b> hace que el asistente deje de usarlo.
+  </p>
+  {% if eliminados %}
+  <form method="post" action="/admin/kb/restaurar" id="restore-form"
+        data-confirm="¿Restaurar los documentos marcados? El asistente vuelve a usarlos." data-confirm-ok="Restaurar">
+    <div class="row" style="gap:.6rem; align-items:center; margin:.6rem 0;">
+      <label class="mail-check mail-all" style="margin:0;"><input type="checkbox" id="restore-todos">
+        <span class="mc-body"><span class="mc-name">Todos los eliminados</span><span class="mc-email" id="restore-count"></span></span></label>
+      <button class="btn primary sm" type="submit" id="restore-btn">{{ icons.icon('undo', 16) }} Restaurar seleccionados</button>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th class="c"><span class="sr-only">Seleccionar</span></th><th>Título</th><th>Archivo</th><th>Eliminado</th></tr></thead>
+      <tbody>
+        {% for d in borrados %}
+        <tr><td class="c"><input type="checkbox" class="restore-user" name="ids" value="{{ d.id }}" aria-label="Restaurar {{ d.title }}"></td>
+          <td>{{ d.title }}</td><td class="muted">{{ d.source_filename }}</td><td class="muted">{{ d.deleted_at.strftime('%d/%m/%Y %H:%M') }}</td></tr>
+        {% else %}<tr><td colspan="4" class="muted">No hay documentos eliminados.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </form>
+  {% elif docs %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Título</th><th>Archivo</th><th class="c">Fragmentos</th><th>Búsqueda</th><th>Original</th><th>Actualizado</th><th class="c">Acciones</th></tr></thead>
+    <tbody>
+      {% for d in docs %}
+      <tr>
+        <td><b>{{ d.title }}</b></td>
+        <td class="muted">{{ d.source_filename }}</td>
+        <td class="c">{{ counts[d.id] }}</td>
+        <td>
+          {% set e = estado[d.id] %}
+          {% if e[0] == 'ok' %}<span class="pill ok" title="{{ e[2] }}">{{ icons.icon('check', 13) }}{{ e[1] }}</span>
+          {% elif e[0] == 'sin_ia' %}<span class="pill" title="{{ e[2] }}">{{ e[1] }}</span>
+          {% elif e[0] == 'subir' %}<span class="pill crit" title="{{ e[2] }}">{{ icons.icon('alert', 13) }}Volver a subir · {{ e[1] }}</span>
+          {% else %}<span class="pill {{ 'crit' if e[1] == 'Sin huella' else 'warn' }}" title="{{ e[2] }}">{{ icons.icon('alert', 13) }}Reindexar · {{ e[1] }}</span>{% endif %}
+        </td>
+        <td>{% if d.id in con_original %}<span class="pill ok" title="Reindexar vuelve a leer este archivo (enlaces incluidos)">{{ icons.icon('check', 13) }}Guardado</span>
+            {% else %}<span class="pill warn" title="Cargado antes de que se guardaran los originales: vuelve a subirlo para recuperar sus enlaces">{{ icons.icon('alert', 13) }}Volver a subir</span>{% endif %}</td>
+        <td class="muted">{{ d.updated_at.strftime('%d/%m/%Y') }}</td>
+        <td class="c">
+          <div class="actions">
+            {% if d.id in con_original %}
+            <a class="icon-act" href="/admin/kb/{{ d.id }}/original" title="Descargar el archivo original" aria-label="Descargar {{ d.title }}">{{ icons.icon('download', 18) }}<span>Descargar</span></a>
+            {% endif %}
+            <form method="post" action="/admin/kb/{{ d.id }}/reindexar">
+              <button class="icon-act" type="submit" title="Volver a calcular la búsqueda de este documento" aria-label="Reindexar {{ d.title }}">{{ icons.icon('refresh', 18) }}<span>Reindexar</span></button>
+            </form>
+            <form method="post" action="/admin/kb/{{ d.id }}/borrar"
+                  data-confirm="¿Eliminar “{{ d.title }}”? El asistente dejará de usarlo.{% if es_superadmin %} Podrás restaurarlo desde “Eliminados”.{% endif %}" data-confirm-ok="Eliminar" data-confirm-danger>
+              <button class="icon-act danger" type="submit" title="Eliminar" aria-label="Eliminar {{ d.title }}">{{ icons.icon('trash', 18) }}<span>Eliminar</span></button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="muted">Aún no hay documentos cargados.</p>{% endif %}
+</div>
+
+<div class="card mt">
+  <h3>Preguntas sugeridas</h3>
+  <form method="post" action="/admin/kb/sugerencia" class="row">
+    <input name="text" placeholder="Nueva pregunta sugerida" style="flex:1;">
+    <button class="btn primary sm" type="submit">Agregar</button>
+  </form>
+  <div class="mt">
+    {% for s in suggestions %}
+    <div class="row between" style="border-bottom:1px solid var(--line); padding:.4rem 0;">
+      <span>{{ s.text }}</span>
+      <form method="post" action="/admin/kb/sugerencia/{{ s.id }}/borrar"
+            data-confirm="¿Eliminar la pregunta sugerida “{{ s.text }}”? Dejará de aparecer en el asistente." data-confirm-ok="Eliminar" data-confirm-danger>
+        <button class="icon-act danger" type="submit" title="Eliminar" aria-label="Eliminar {{ s.text }}">{{ icons.icon('trash', 18) }}<span>Eliminar</span></button></form>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}<script src="{{ asset('js/restaurar.js') }}"></script>{% endblock %}

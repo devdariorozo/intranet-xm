@@ -1,0 +1,186 @@
+{# Correo diario automático: interruptor, asunto, hora y destinatarios.
+   Se muestra en Configuración → Correo diario (permiso admin_correo_diario). #}
+{% set mailing_daily_enabled = cfg.mailing_daily_enabled == 'true' %}
+{% set mailing_subject = cfg.mailing_subject %}
+{% set mailing_hora = cfg.mailing_daily_hora %}
+    <div id="mailing-toggle-box" class="toggle-box {% if mailing_daily_enabled %}is-on{% else %}is-off{% endif %}"
+         data-url="/admin/configuracion/correo-diario/interruptor"
+         data-enabled="{% if mailing_daily_enabled %}1{% else %}0{% endif %}">
+      <div class="toggle-info">
+        <div class="toggle-title">
+          <span class="toggle-icon">📧</span>
+          <b>Mailing automático</b>
+          <span class="toggle-hint muted">L–V · {{ mailing_hora }}</span>
+          <span class="toggle-state">
+            <span class="dot"></span>
+            <span class="label">{% if mailing_daily_enabled %}Activo{% else %}Pausado{% endif %}</span>
+          </span>
+        </div>
+        <div class="toggle-desc muted">
+          {% if mailing_daily_enabled %}
+            El sistema enviará automáticamente los compromisos del día cada mañana.
+          {% else %}
+            Envío automático en pausa. No se enviará ningún correo hasta volver a activar.
+          {% endif %}
+        </div>
+      </div>
+      <button type="button" id="mailing-toggle-sw" class="switch" role="switch" {{ 'disabled' if not p_cd_edit }}
+              aria-checked="{% if mailing_daily_enabled %}true{% else %}false{% endif %}"
+              aria-label="Activar o pausar el mailing automático diario">
+        <span class="knob"></span>
+      </button>
+    </div>
+
+    {# H1: destinatarios del correo automático (antes salía a todos los activos) #}
+    {% set daily_count = active_users | selectattr("id", "in", daily_ids) | list | length %}
+    <details class="daily-recipients" open>
+      <summary>
+        <b>Asunto, hora y destinatarios</b>
+        {% if daily_count %}<span class="pill ok">{{ daily_count }} seleccionado(s)</span>
+        {% else %}<span class="pill warn">Ninguno: no se envía a nadie</span>{% endif %}
+      </summary>
+      <form method="post" action="/admin/configuracion/correo-diario" id="daily-form">
+        <div class="grid cols-2" style="gap:.6rem; margin:.4rem 0;">
+          <div class="field" style="margin:0;"><label for="daily-subject">Asunto del correo automático</label>
+            <input id="daily-subject" name="mailing_subject" value="{{ mailing_subject }}" maxlength="200" required></div>
+          <div class="field" style="margin:0;"><label for="daily-hora">Hora de envío (lunes a viernes)</label>
+            <input id="daily-hora" name="mailing_daily_hora" type="time" value="{{ mailing_hora }}" required step="60">
+            <span class="muted" style="font-size:.72rem;">Hora de Colombia. Aplica de inmediato al guardar.</span></div>
+        </div>
+        <p class="muted" style="font-size:.75rem; margin:.4rem 0;">Solo estos usuarios reciben el correo automático de las {{ mailing_hora }}. El envío manual (Calendario y mailing) no cambia.</p>
+        <label class="mail-check mail-all">
+          <input type="checkbox" id="daily-todos">
+          <span class="mc-body"><span class="mc-name">Todos los usuarios activos</span></span>
+        </label>
+        <div id="daily-lista" class="nice-scroll" style="max-height:180px; overflow-y:auto; border:1px solid var(--line); border-radius:var(--radius-sm); padding:.35rem; margin-bottom:.6rem; display:flex; flex-direction:column; gap:2px;">
+          {% for u in active_users %}
+          <label class="mail-check">
+            <input type="checkbox" class="daily-user" name="recipient_ids" value="{{ u.id }}" {% if u.id in daily_ids %}checked{% endif %}>
+            <span class="mc-body">
+              <span class="mc-name">{{ u.full_name or u.email }}</span>
+              <span class="mc-email">{{ u.email }}</span>
+            </span>
+          </label>
+          {% else %}
+          <span class="muted">No hay usuarios activos.</span>
+          {% endfor %}
+        </div>
+        {% if p_cd_edit %}<button class="btn primary sm" type="submit">Guardar correo diario</button>{% else %}<p class="muted" style="font-size:.78rem;">Solo lectura: tu rol puede ver esta configuración, no cambiarla.</p>{% endif %}
+      </form>
+    </details>
+    <script>
+      // "Todos" marca/desmarca a todos los activos de la lista; marcar o quitar
+      // uno a uno actualiza "Todos" (parcial = estado intermedio). Se guardan los
+      // usuarios marcados: un usuario creado después NO entra solo.
+      (function(){
+        var all = document.getElementById("daily-todos");
+        var boxes = Array.prototype.slice.call(document.querySelectorAll(".daily-user"));
+        if (!all || !boxes.length) { if (all) all.disabled = true; return; }
+        function sync() {
+          var n = boxes.filter(function (b) { return b.checked; }).length;
+          all.checked = n === boxes.length;
+          all.indeterminate = n > 0 && n < boxes.length;
+        }
+        all.addEventListener("change", function () {
+          boxes.forEach(function (b) { b.checked = all.checked; });
+          sync();
+        });
+        boxes.forEach(function (b) { b.addEventListener("change", sync); });
+        sync();
+        // Con "Todos" marcado, confirmar antes de guardar: el correo de cada
+        // mañana llegará a todos los usuarios activos de la lista.
+        document.getElementById("daily-form").addEventListener("submit", function (ev) {
+          var n = boxes.filter(function (b) { return b.checked; }).length;
+          if (n === boxes.length && !confirm(
+              "Seleccionaste TODOS los usuarios activos (" + n + ").\n\n" +
+              "El correo automático de las {{ mailing_hora }} les llegará a todos cada día hábil " +
+              "mientras el interruptor esté activo.\n\n¿Confirmas?")) {
+            ev.preventDefault();
+          }
+        });
+      })();
+    </script>
+    <style>
+      .daily-recipients { margin:-.4rem 0 1rem; padding:.55rem .9rem; border:1px solid var(--line); border-radius:var(--radius-sm); }
+      .daily-recipients summary { cursor:pointer; display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; font-size:.88rem; }
+    </style>
+
+    <style>
+      .toggle-box { display:flex; align-items:center; justify-content:space-between; gap:1rem;
+        padding:.75rem .9rem; margin:.4rem 0 1rem; border:1px solid var(--line);
+        border-radius:var(--radius-sm); transition: background .25s ease, border-color .25s ease; }
+      .toggle-box.is-on  { background:linear-gradient(180deg, rgba(34,197,94,.10), rgba(34,197,94,.04)); border-color:rgba(34,197,94,.35); }
+      .toggle-box.is-off { background:linear-gradient(180deg, rgba(234,179,8,.12), rgba(234,179,8,.04)); border-color:rgba(234,179,8,.35); }
+      .toggle-box.saving { opacity:.7; pointer-events:none; }
+      .toggle-info { flex:1; min-width:0; }
+      .toggle-title { display:flex; align-items:center; gap:.5rem; font-size:.93rem; flex-wrap:wrap; }
+      .toggle-icon { font-size:1.1rem; }
+      .toggle-hint { font-size:.72rem; letter-spacing:.3px; }
+      .toggle-state { display:inline-flex; align-items:center; gap:.3rem; margin-left:auto; }
+      .toggle-state .dot { width:8px; height:8px; border-radius:50%;
+        box-shadow:0 0 0 3px rgba(0,0,0,.03); transition: background .25s ease; }
+      .toggle-box.is-on  .toggle-state .dot { background:#22c55e; animation: pulse-ok 1.8s ease-in-out infinite; }
+      .toggle-box.is-off .toggle-state .dot { background:#eab308; }
+      .toggle-state .label { font-size:.75rem; font-weight:600; letter-spacing:.3px; text-transform:uppercase; }
+      .toggle-box.is-on  .toggle-state .label { color:#15803d; }
+      .toggle-box.is-off .toggle-state .label { color:#a16207; }
+      .toggle-desc { font-size:.75rem; margin-top:.2rem; }
+      @keyframes pulse-ok {
+        0%,100% { box-shadow:0 0 0 3px rgba(34,197,94,.0); }
+        50%     { box-shadow:0 0 0 5px rgba(34,197,94,.25); }
+      }
+
+      /* Switch deslizable */
+      .switch { position:relative; width:54px; height:30px; border-radius:999px; border:none;
+        background:#cbd5e1; cursor:pointer; padding:0; transition: background .22s ease;
+        box-shadow: inset 0 1px 3px rgba(0,0,0,.15); flex-shrink:0; }
+      .switch:focus-visible { outline:2px solid var(--brand); outline-offset:3px; }
+      .switch .knob { position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%;
+        background:#ffffff; box-shadow:0 2px 5px rgba(0,0,0,.25);
+        transition: left .25s cubic-bezier(.4,0,.2,1), transform .15s ease; }
+      .switch:active .knob { transform: scale(1.08); }
+      .toggle-box.is-on .switch { background:#22c55e; }
+      .toggle-box.is-on .switch .knob { left:27px; }
+      .switch[aria-checked="true"]::before { content:""; }
+    </style>
+
+    <script>
+      (function(){
+        var box = document.getElementById("mailing-toggle-box");
+        var sw  = document.getElementById("mailing-toggle-sw");
+        if (!box || !sw) return;
+        sw.addEventListener("click", function(){
+          if (box.classList.contains("saving")) return;
+          var wasOn = box.classList.contains("is-on");
+          // Flip optimista
+          box.classList.toggle("is-on", !wasOn);
+          box.classList.toggle("is-off", wasOn);
+          sw.setAttribute("aria-checked", !wasOn ? "true" : "false");
+          var lbl = box.querySelector(".toggle-state .label");
+          if (lbl) lbl.textContent = !wasOn ? "Activo" : "Pausado";
+          var desc = box.querySelector(".toggle-desc");
+          if (desc) desc.textContent = !wasOn
+            ? "El sistema enviará automáticamente los compromisos del día cada mañana."
+            : "Envío automático en pausa. No se enviará ningún correo hasta volver a activar.";
+          box.classList.add("saving");
+          var fd = new FormData();
+          fetch(box.dataset.url, { method:"POST", body:fd, credentials:"same-origin" })
+            .then(function(r){
+              box.classList.remove("saving");
+              if (!r.ok) throw new Error("http "+r.status);
+              if (window.showToast) {
+                showToast(!wasOn ? "Mailing diario activado" : "Mailing diario pausado", "ok");
+              }
+            })
+            .catch(function(){
+              // Revertir si falló
+              box.classList.toggle("is-on", wasOn);
+              box.classList.toggle("is-off", !wasOn);
+              sw.setAttribute("aria-checked", wasOn ? "true" : "false");
+              if (lbl) lbl.textContent = wasOn ? "Activo" : "Pausado";
+              box.classList.remove("saving");
+              if (window.showToast) showToast("No se pudo cambiar el estado", "err");
+            });
+        });
+      })();
+    </script>
