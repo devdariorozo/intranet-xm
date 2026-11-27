@@ -1036,7 +1036,7 @@ def test_user_import_rejects_invalid_files(admin_client):
         assert "err=" in r.headers["location"] and esperado in msg, (nombre, msg)
     ok = "email,full_name,role,operative_role,password\nimport.ok@test.local,Import OK,colaborador,gestor,ClaveTest#2026\n"
     r = admin_client.post("/admin/usuarios/importar", files={"file": ("bien.csv", ok, "text/csv")}, follow_redirects=False)
-    assert "1 usuario(s) importado(s)" in unquote(r.headers["location"])
+    assert "1 usuario(s) creado(s)" in unquote(r.headers["location"])
 
 
 
@@ -1991,3 +1991,88 @@ def test_solo_proveedores_ia_probados(super_client):
     assert "no%20soportado" in r.headers["location"] and appsettings.get("ai_base_url") == antes
     page = super_client.get("/admin/configuracion").text
     assert 'value="gemini"' in page and 'value="deepseek"' not in page and 'value="custom">Personalizado</option>' not in page.split('id="ai-provider"')[1][:600]
+
+
+def test_descargar_pdf_asistente_lleva_csrf(admin_client, app):
+    """El botón Descargar PDF crea un formulario por código y usa form.submit(), que no
+    dispara el evento submit: el JS debe sellarlo con el token CSRF antes de enviarlo
+    (sin token el servidor responde 403 "La página expiró")."""
+    from pathlib import Path
+    js = (Path(__file__).resolve().parents[1] / "app/static/js/app.js").read_text(encoding="utf-8")
+    bloque = js[js.index('f.action = "/asistente/descargar"'):][:400]
+    assert "sellarCSRF(f)" in bloque and bloque.index("sellarCSRF(f)") < bloque.index("f.submit()")
+    r = admin_client.post("/asistente/descargar", data={"text": "Respuesta de prueba"})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/pdf")
+    from tests.conftest import _csrf_client  # noqa: F401  (el cliente de pruebas agrega el token)
+    from starlette.testclient import TestClient
+    sin_token = TestClient(app).post("/asistente/descargar", data={"text": "x"})
+    assert sin_token.status_code in (303, 401, 403)
+
+
+def test_importacion_rechaza_filas_y_ofrece_detalle(admin_client):
+    """Cada fila se valida por separado: correo inválido, repetido o existente, sin
+    nombre, rol o rol operativo inexistentes y contraseña débil se rechazan; las
+    rechazadas se descargan en un Excel con su observación (sin contraseñas)."""
+    import io
+    import openpyxl
+    from app.database import new_session
+    from app.models import User
+    from sqlmodel import select
+    wb = openpyxl.Workbook(); ws = wb.active
+    ws.append(["email", "full_name", "role", "operative_role", "password"])
+    filas = [
+        ("bueno.uno@test.local", "Bueno Uno", "Colaborador", "Facilitador Metodológico", "ClaveTest#2026"),
+        ("no-es-correo", "Malo Correo", "Colaborador", "gestor", "ClaveTest#2026"),
+        ("bueno.uno@test.local", "Repetido", "Colaborador", "gestor", "ClaveTest#2026"),
+        ("sin.nombre@test.local", "", "Colaborador", "gestor", "ClaveTest#2026"),
+        ("rol.malo@test.local", "Rol Malo", "rolinventado", "gestor", "ClaveTest#2026"),
+        ("orol.malo@test.local", "Orol Malo", "Colaborador", "xyz", "ClaveTest#2026"),
+        ("clave.debil@test.local", "Clave Debil", "Colaborador", "gestor", "123"),
+        ("bueno.dos@test.local", "Bueno Dos", 3, "ambos", "ClaveTest#2026"),
+    ]
+    for f in filas:
+        ws.append(list(f))
+    buf = io.BytesIO(); wb.save(buf)
+    r = admin_client.post("/admin/usuarios/importar", follow_redirects=False,
+                          files={"file": ("usuarios.xlsx", buf.getvalue(),
+                                          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    loc = r.headers["location"]
+    assert "2%20usuario" in loc and "rechazos=" in loc
+    with new_session() as s:
+        creados = {u.email for u in s.exec(select(User).where(User.email.in_(
+            [f[0] for f in filas]))).all()}
+    assert creados == {"bueno.uno@test.local", "bueno.dos@test.local"}
+    token = loc.split("rechazos=")[1]
+    assert "Descargar filas rechazadas" in admin_client.get(loc).text
+    d = admin_client.get(f"/admin/usuarios/importar/rechazados/{token}")
+    assert d.status_code == 200 and "spreadsheetml" in d.headers["content-type"]
+    rep = list(openpyxl.load_workbook(io.BytesIO(d.content)).active.iter_rows(values_only=True))
+    assert rep[0] == ("fila", "email", "full_name", "role", "operative_role", "observacion")
+    obs = {fila: o for fila, *_, o in rep[1:]}
+    assert len(obs) == 6 and "inválido" in obs[3] and "repetido" in obs[4] and "nombre" in obs[5]
+    assert "no existe" in obs[6] and "rol operativo" in obs[7] and "política" in obs[8]
+    assert all("ClaveTest" not in str(c) for row in rep for c in row)          # sin contraseñas
+    assert admin_client.get("/admin/usuarios/importar/rechazados/otro-token", follow_redirects=False).status_code == 303
+
+
+def test_editar_correo_de_usuario(admin_client, admin_email):
+    from app.auth import hash_password
+    from app.database import new_session
+    from app.models import User
+    from sqlmodel import select
+    with new_session() as s:
+        s.add(User(email="correo.viejo@test.local", full_name="Correo Viejo", password_hash=hash_password("ClaveTest#2026"), rol_id=3))
+        s.add(User(email="ocupado@test.local", full_name="Ocupado", password_hash=hash_password("ClaveTest#2026"), rol_id=3))
+        s.commit()
+        uid = s.exec(select(User.id).where(User.email == "correo.viejo@test.local")).one()
+        yo = s.exec(select(User.id).where(User.email == admin_email)).one()
+    assert f"/admin/usuarios/{uid}/correo" in admin_client.get("/admin/usuarios").text
+    for malo in ("no-es-correo", "ocupado@test.local"):
+        r = admin_client.post(f"/admin/usuarios/{uid}/correo", data={"email": malo}, follow_redirects=False)
+        assert "err=" in r.headers["location"], malo
+    r = admin_client.post(f"/admin/usuarios/{uid}/correo", data={"email": " Correo.Nuevo@Test.local "}, follow_redirects=False)
+    assert "ok=" in r.headers["location"]
+    with new_session() as s:
+        assert s.get(User, uid).email == "correo.nuevo@test.local"
+    assert "err=" in admin_client.post(f"/admin/usuarios/{yo}/correo", data={"email": "x@test.local"},
+                                       follow_redirects=False).headers["location"]

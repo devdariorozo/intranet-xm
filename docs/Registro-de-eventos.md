@@ -99,6 +99,8 @@ Fuente: `CODES` en `app/logs.py` (esta tabla debe coincidir). Código nuevo: agr
 | `USR-002` | Usuario restaurado | Informativo |
 | `USR-003` | Contraseña asignada por un administrador | Informativo |
 | `USR-005` | Importación de usuarios rechazada (archivo inválido) | Revisar el formato: .csv UTF-8 o .xlsx con email, full_name, role, operative_role, password |
+| `USR-006` | Carga masiva de usuarios (creados y filas rechazadas) | Informativo |
+| `USR-007` | Correo de un usuario cambiado por un administrador | Informativo |
 | `USR-004` | Acceso de un usuario activado o desactivado | Informativo |
 | `MAIL-001` | Correo enviado | Informativo |
 | `MAIL-002` | Correo guardado como mockup (SMTP sin configurar) | Configurar usuario y contraseña en Admin → Configuración → Correo (SMTP) |

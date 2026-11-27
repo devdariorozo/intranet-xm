@@ -1,35 +1,34 @@
-# --- Entornos virtuales ---
-venv/
-.venv/
-env/
-
-# --- Variables de entorno y secretos (nunca al repo) ---
+# Entorno / secretos — solo .env.example va al repo
 .env
 .env.*
 !.env.example
-*.pem
-*.key
-
-# --- Python ---
+venv/
+.venv/
 __pycache__/
-*.py[cod]
-*.egg-info/
+*.pyc
 .pytest_cache/
-.coverage
-.coverage.*
-htmlcov/
-.mypy_cache/
-.ruff_cache/
 
-# --- Datos de ejecución (BD SQLite, logs, mailings, uploads) ---
+# Datos operativos (no versionar)
 data/
-*.db
-*.sqlite3
+!data/.gitkeep
+
+# Scripts locales de arranque (no versionar)
+run*.bat
+
+# Scripts SQL sueltos (no versionar)...
+*.sql
+# ...salvo la estructura (migraciones/) y los datos base (seeds/): se versionan
+# y se aplican en orden en todos los ambientes (python -m app.migrate).
+!migraciones/*.sql
+!seeds/*.sql
+SQL_Intranet.txt
+
+# Logs (uvicorn, etc.)
 *.log
 
-# --- IDE / sistema operativo ---
+# IDE / OS
 .vscode/
 .idea/
-*.swp
+.claude/
 .DS_Store
 Thumbs.db

@@ -130,27 +130,40 @@ def users_create(request: Request, email: str = Form(""), full_name: str = Form(
 async def users_import(file: UploadFile = File(...), user: User = Depends(permiso("admin_usuarios", "crear")),
                        session: Session = Depends(get_session)):
     """Carga masiva desde CSV o XLSX con columnas: email, full_name, role,
-    operative_role, password. Se omiten correos ya existentes, contraseñas que no
-    cumplan la política y filas con un rol que el actor no puede asignar."""
-    from ..services.user_import import ArchivoInvalido, limites, validar_y_leer
+    operative_role, password. Cada fila se valida por separado (correo válido y no
+    existente, nombre, rol y rol operativo existentes, rol que el actor puede
+    asignar, contraseña según la política); las rechazadas se ofrecen en un Excel
+    con su observación."""
+    from ..services.user_import import (ArchivoInvalido, guardar_reporte, import_users, limites,
+                                        validar_y_leer_numerado)
     raw = await file.read(limites()[0] + 1)       # nunca se lee más del límite
     try:
-        rows = validar_y_leer(file.filename or "", raw)
+        rows = validar_y_leer_numerado(file.filename or "", raw)
     except ArchivoInvalido as exc:
         logs.warn("usuarios", "USR-005", f"Usuario {user.id} intentó importar un archivo inválido "
                   f"({(file.filename or '')[:60]}): {exc}")
         return _err(f"No se importó nada: {exc}")
-    allowed = set(roles_asignables(user))
-    denied = [r for r in rows if normalize_role(r[2]) not in allowed]
-    rows = [r for r in rows if normalize_role(r[2]) in allowed]
-    created, skipped, invalid_pwd = import_users(session, rows)
-    msg = f"{created} usuario(s) importado(s), {skipped} omitido(s)"
-    if invalid_pwd:
-        msg += f", {invalid_pwd} con contraseña inválida"
-    if denied:
-        msg += f", {len(denied)} con un rol que no puedes asignar"
-        logs.warn("acceso.rol", "AUTH-003", f"Usuario {user.id} importó {len(denied)} fila(s) con rol no permitido")
-    return RedirectResponse(f"/admin/usuarios?ok={quote(msg)}", status_code=303)
+    creados, rechazados = import_users(session, rows, set(roles_asignables(user)))
+    logs.info("usuarios", "USR-006", f"Usuario {user.id} importó {creados} usuario(s); "
+              f"{len(rechazados)} fila(s) rechazada(s)")
+    msg = f"{creados} usuario(s) creado(s)"
+    if not rechazados:
+        return _ok(msg + ".")
+    token = guardar_reporte(user.id, rechazados)
+    msg += f", {len(rechazados)} fila(s) rechazada(s): descarga el detalle."
+    return RedirectResponse(f"/admin/usuarios?ok={quote(msg)}&rechazos={token}", status_code=303)
+
+
+@router.get("/usuarios/importar/rechazados/{token}")
+def users_import_report(token: str, user: User = Depends(permiso("admin_usuarios", "crear"))):
+    """Excel con las filas rechazadas de la última carga (solo quien la hizo, 30 min)."""
+    from ..services.user_import import obtener_reporte
+    data = obtener_reporte(token, user.id)
+    if data is None:
+        return _err("El detalle de rechazados ya no está disponible: vuelve a cargar el archivo.")
+    from fastapi.responses import Response
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="usuarios-rechazados.xlsx"'})
 
 
 @router.post("/usuarios/{uid}/reset")
@@ -167,6 +180,33 @@ def users_reset(uid: int, password: str = Form(""),
     logs.info("usuarios", "USR-003", f"Usuario {user.id} asignó una contraseña nueva al usuario {u.id}")
     return _ok(f"Contraseña de {u.full_name or u.email} actualizada. Compártela por un canal seguro "
                "y pídele cambiarla en su Perfil.")
+
+
+@router.post("/usuarios/{uid}/correo")
+def users_email(uid: int, email: str = Form(""), user: User = Depends(permiso("admin_usuarios", "editar")),
+                session: Session = Depends(get_session)):
+    """Cambia el correo (usuario de ingreso) de un usuario que el actor puede
+    administrar: formato válido y sin uso por otro usuario, incluidos eliminados."""
+    from ..services.user_import import CORREO_RE
+    if uid == user.id:
+        return _err("Tu propio correo lo cambia otro administrador.")
+    u = exigir_administrable(user, session.get(User, uid), "cambiar el correo")
+    nuevo = email.strip().lower()
+    if not CORREO_RE.match(nuevo):
+        return _err(f"Correo inválido: {nuevo or '(vacío)'}")
+    if nuevo == u.email:
+        return _ok("El correo no cambió.")
+    otro = session.exec(select(User).where(User.email == nuevo)).first()
+    if otro is not None:
+        return _err("Ese correo pertenece a un usuario eliminado." if otro.deleted_at is not None
+                    else f"Ya hay un usuario registrado con el correo {nuevo}.")
+    anterior = u.email
+    u.email = nuevo
+    session.add(u)
+    session.commit()
+    logs.info("usuarios", "USR-007", f"Usuario {user.id} cambió el correo del usuario {u.id} "
+              f"({anterior} -> {nuevo})")
+    return _ok(f"Correo de {u.full_name or nuevo} actualizado a {nuevo}. Desde ahora ingresa con ese correo.")
 
 
 @router.post("/usuarios/{uid}/desbloquear")

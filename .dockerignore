@@ -1,20 +1,33 @@
+# Contexto de build mínimo y sin secretos.
 .git
 .gitignore
-.dockerignore
-venv/
-.venv/
+.gitattributes
+
+# Entornos y secretos
 .env
 .env.*
+!.env.example
+venv/
+.venv/
+
+# Cachés / compilados
 __pycache__/
-*.py[cod]
+**/__pycache__/
+*.pyc
 .pytest_cache/
-.coverage
-htmlcov/
+
+# Datos locales (se persisten en un volumen, no en la imagen)
 data/
+
+# Scripts y utilidades que no se ejecutan dentro del contenedor
+*.sql
+run*.bat
 tests/
-docs/
+
+# Documentación e IDE
 *.md
-az-pipeline-*.yaml
-docker-compose*.yml
 .vscode/
 .idea/
+.claude/
+.DS_Store
+Thumbs.db

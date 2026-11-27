@@ -13,6 +13,9 @@
     form.appendChild(i);
   }
   function sellarTodo() { document.querySelectorAll("form").forEach(sellar); }
+  // Para formularios creados y enviados por código con form.submit(): ese método
+  // NO dispara el evento "submit", así que deben sellarse antes de enviarse.
+  window.sellarCSRF = sellar;
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", sellarTodo); else sellarTodo();
   document.addEventListener("submit", function (e) { sellar(e.target); }, true);
   var original = window.fetch;
@@ -289,7 +292,9 @@ document.addEventListener("DOMContentLoaded", function () {
     f.method = "POST"; f.action = "/asistente/descargar"; f.target = "_blank";
     var inp = document.createElement("input");
     inp.type = "hidden"; inp.name = "text"; inp.value = text;
-    f.appendChild(inp); document.body.appendChild(f); f.submit();
+    f.appendChild(inp);
+    if (window.sellarCSRF) window.sellarCSRF(f);   // f.submit() no dispara "submit": token aquí
+    document.body.appendChild(f); f.submit();
     document.body.removeChild(f);
   });
 

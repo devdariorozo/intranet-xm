@@ -1,0 +1,15 @@
+# Normaliza los fin de línea: evita que cada commit marque archivos completos
+# como cambiados por la conversión CRLF/LF entre Windows y Linux (Docker).
+* text=auto eol=lf
+
+# Binarios: nunca convertir.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.xlsx binary
+*.xlsm binary
+*.docx binary
+*.doc binary

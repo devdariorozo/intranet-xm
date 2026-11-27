@@ -86,6 +86,8 @@ CODES = {
     "USR-003": ("Contraseña asignada por un administrador", ""),
     "USR-005": ("Importación de usuarios rechazada (archivo inválido)", "Revisar el formato: .csv UTF-8 o .xlsx con email, full_name, role, operative_role, password"),
     "USR-004": ("Acceso de un usuario activado o desactivado", ""),
+    "USR-006": ("Carga masiva de usuarios (creados y filas rechazadas)", ""),
+    "USR-007": ("Correo de un usuario cambiado por un administrador", ""),
     # Correo
     "MAIL-001": ("Correo enviado", ""),
     "MAIL-002": ("Correo guardado como mockup (SMTP sin configurar)",
