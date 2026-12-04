@@ -12,6 +12,7 @@ La **estructura** de la base (tablas), versionada y en orden. Junto con los **da
 | Archivo | Qué hace |
 |---|---|
 | `20261126_create_esquema_inicial.sql` | Esquema completo: las 16 tablas en orden de dependencia (roles y permisos, usuarios con `rol_id` y bloqueo de inicio de sesión, configuración, auditoría, ejecuciones programadas, asistente, consumo de IA, notificaciones, calendario, base de conocimiento con archivo original, bitácora de correos y `tbl_migration`). Sin datos |
+| `20261204_create_tbl_sesion.sql` | Tarea 1962: `tbl_sesion`, sesiones del lado del servidor (cerrar sesión de verdad, inactividad y cierre al cerrar el navegador) |
 
 Datos base (roles, configuración, cuenta Superadministrador, eventos de ejemplo): [`../seeds/`](../seeds/README.md).
 

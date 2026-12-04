@@ -36,6 +36,19 @@
         <span class="muted" style="font-size:.76rem;">1 a 1.440 (24 h). Se desbloquea sola al vencer o desde Usuarios → Desbloquear.</span></div>
       </div>
     </fieldset>
+    <fieldset class="cfg-grupo">
+      <legend>Cierre de sesión</legend>
+      <div class="grid cols-3">
+      <div class="field"><label for="app-inactividad">Cerrar por inactividad</label>
+        <div class="affix"><input id="app-inactividad" name="sesion_inactividad_minutos" data-num="int" inputmode="numeric" value="{{ cfg.sesion_inactividad_minutos }}"><span>minutos</span></div>
+        <span class="muted" style="font-size:.76rem;">5 a 720. Sin acciones del usuario en ese tiempo, pide ingresar de nuevo.</span></div>
+      <div class="field"><label for="app-navegador">Al cerrar la intranet o el navegador</label>
+        <label class="row" style="gap:.4rem; align-items:center;"><input type="hidden" name="sesion_cerrar_con_navegador" value="false">
+          <input id="app-navegador" type="checkbox" name="sesion_cerrar_con_navegador" value="true" {% if cfg.sesion_cerrar_con_navegador in ('true','1','si','sí','on','yes') %}checked{% endif %}>
+          Cerrar la sesión</label>
+        <span class="muted" style="font-size:.76rem;">Al cerrar todas las pestañas, el navegador o apagar el equipo, la próxima vez pide ingresar.</span></div>
+      </div>
+    </fieldset>
     </fieldset>
     {% if p_app_edit %}<div class="row"><button class="btn primary sm" type="submit">Guardar aplicación</button></div>
     {% else %}<p class="muted" style="font-size:.78rem;">Solo lectura: tu rol puede ver esta configuración, no cambiarla.</p>{% endif %}

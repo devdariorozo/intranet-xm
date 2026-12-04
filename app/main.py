@@ -30,7 +30,9 @@ class RuntimeSessionMiddleware(SessionMiddleware):
     def __init__(self, app, **kwargs):
         self.app = app
         self.session_cookie = kwargs.get("session_cookie", "session")
-        self.max_age = kwargs.get("max_age", 14 * 24 * 60 * 60)
+        # Sin Max-Age: cookie de sesión del navegador (se borra al cerrarlo). La
+        # vigencia real la controla el servidor (app/sesiones.py, tabla tbl_sesion).
+        self.max_age = None
         self.path = kwargs.get("path", "/")
         self._same_site = kwargs.get("same_site", "lax")
         self._domain = kwargs.get("domain")
@@ -124,8 +126,10 @@ app.include_router(admin.router)
 
 @app.exception_handler(401)
 async def unauthorized_handler(request: Request, exc):
-    """Sin sesión → a login."""
-    return RedirectResponse("/login", status_code=303)
+    """Sin sesión → a login (con el motivo si la sesión acaba de vencer)."""
+    from . import sesiones
+    motivo = getattr(request.state, sesiones.CLAVE_MOTIVO, "")
+    return RedirectResponse("/login" + (f"?motivo={motivo}" if motivo else ""), status_code=303)
 
 
 @app.exception_handler(403)

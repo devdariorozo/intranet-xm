@@ -131,6 +131,10 @@
   <div id="toast-host" aria-live="polite"></div>
 
   <script src="{{ asset('js/app.js') }}"></script>
+  {% if user %}
+  <span id="sesion-cfg" hidden data-pulso="{{ sesion_pulso }}"></span>
+  <script src="{{ asset('js/sesion.js') }}"></script>
+  {% endif %}
   {% block scripts %}{% endblock %}
 <script>
   // Oculta los formularios y botones de acciones que el rol no tiene (la regla sale

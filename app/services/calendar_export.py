@@ -47,7 +47,8 @@ _CATEGORY_COLORS = {
 }
 
 
-def render_html(events: List[CalendarEvent], title: str, subtitle: str = "", note: str = "") -> str:
+def render_html(events: List[CalendarEvent], title: str, subtitle: str = "", note: str = "",
+                cabecera_html: str = "") -> str:
     """HTML autocontenido (estilos inline) listo para enviar como correo.
 
     `note` es un aviso adicional (texto libre) que se resalta al inicio del cuerpo."""
@@ -82,7 +83,7 @@ def render_html(events: List[CalendarEvent], title: str, subtitle: str = "", not
     return f"""<!doctype html><html lang="es"><head><meta charset="utf-8"></head>
 <body style="font-family:Segoe UI,Arial,sans-serif;background:#f5f2f2;margin:0;padding:24px;">
   <div style="max-width:720px;margin:0 auto;background:#fff;border-radius:12px;padding:24px;">
-    <h2 style="margin:0 0 4px;color:#1c1b1b;">{_escape(title)}</h2>{sub}{note_block}
+    <h2 style="margin:0 0 4px;color:#1c1b1b;">{_escape(title)}</h2>{sub}{cabecera_html}{note_block}
     <table style="width:100%;border-collapse:collapse;font-size:14px;">{table}</table>
   </div>
 </body></html>"""
@@ -191,7 +192,7 @@ _MONTHS_ES = ["", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio"
 
 
 def render_html_month(events: List[CalendarEvent], year: int, month: int,
-                      note: str = "") -> str:
+                      note: str = "", cabecera_html: str = "") -> str:
     """Calendario MENSUAL en cuadrícula (columnas Lunes–Viernes), con los eventos
     dentro de cada día y los festivos resaltados. HTML con estilos inline para
     verse en el navegador y en los clientes de correo."""
@@ -272,7 +273,7 @@ def render_html_month(events: List[CalendarEvent], year: int, month: int,
               box-shadow:0 1px 4px rgba(0,0,0,.08);">
     <div style="background:{BRAND};padding:16px 22px;color:#fff;font-size:19px;font-weight:700;">{titulo}</div>
     <div style="padding:18px 22px;">
-      {note_block}
+      {cabecera_html}{note_block}
       <table style="width:100%;border-collapse:collapse;table-layout:fixed;">
         <thead><tr>{head_html}</tr></thead>
         <tbody>{''.join(rows_html)}</tbody>

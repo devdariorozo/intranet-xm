@@ -40,6 +40,49 @@
   {% endif %}
 </div>
 
+<div class="card glass mt" id="enlace-publico">
+  <h3>Enlace público del calendario</h3>
+  <p class="muted">Para compartir con el cliente externo: quien tenga el enlace ve el calendario (mes o lista) <b>sin iniciar sesión y solo para consultar</b>. No muestra usuarios ni permite cambios.
+    {% if publico.activo %}<span class="pill ok">Activo</span>{% else %}<span class="pill warn">Desactivado</span>{% endif %}</p>
+  {% if publico.activo %}
+  <div class="row" style="gap:.5rem; flex-wrap:wrap; align-items:center;">
+    <input id="pub-url" readonly value="{{ publico.url }}" aria-label="Enlace público del calendario" style="flex:1; min-width:260px;">
+    <button class="btn sm" type="button" id="pub-copiar">Copiar enlace</button>
+    <a class="btn sm" id="pub-abrir" href="{{ publico.url }}" target="_blank" rel="noopener">Abrir</a>
+  </div>
+  {% endif %}
+  <div class="row mt" style="gap:.5rem; flex-wrap:wrap;">
+    <form method="post" action="/admin/calendario/publico">
+      <input type="hidden" name="accion" value="{{ 'desactivar' if publico.activo else 'activar' }}">
+      <button class="btn {{ 'sm' if publico.activo else 'primary sm' }}" type="submit"
+        {% if not publico.activo %}data-confirm="¿Activar el enlace público? Quien lo tenga podrá ver el calendario sin iniciar sesión."{% endif %}>
+        {{ 'Desactivar enlace' if publico.activo else 'Activar enlace público' }}</button>
+    </form>
+    {% if publico.activo %}
+    <form method="post" action="/admin/calendario/publico">
+      <input type="hidden" name="accion" value="regenerar">
+      <button class="btn sm" type="submit" data-confirm="¿Regenerar el enlace? El enlace actual dejará de funcionar y tendrás que compartir el nuevo.">Regenerar enlace</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+<script>
+  (function () {
+    var i = document.getElementById("pub-url");
+    if (!i) return;
+    if (i.value.charAt(0) === "/") {                 // sin URL base configurada: la del navegador
+      i.value = location.origin + i.value;
+      document.getElementById("pub-abrir").href = i.value;
+    }
+    document.getElementById("pub-copiar").addEventListener("click", function () {
+      var b = this;
+      (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject())
+        .catch(function () { i.select(); document.execCommand("copy"); })
+        .finally(function () { b.textContent = "Copiado"; setTimeout(function () { b.textContent = "Copiar enlace"; }, 1800); });
+    });
+  })();
+</script>
+
 <div class="grid cols-2 mt">
   <div class="card glass">
     <h3>Nuevo hito / punto de control</h3>

@@ -124,6 +124,16 @@ def proximo_envio():
     return job.next_run_time if job is not None else None
 
 
+def _depurar_sesiones_job() -> None:
+    """Borra las sesiones cerradas hace más de 30 días (app/sesiones.py)."""
+    from ..database import new_session
+    from .. import sesiones
+    with new_session() as s:
+        n = sesiones.depurar(s)
+    if n:
+        logs.info("acceso.sesion", "AUTH-013", f"Depuración: {n} sesión(es) cerradas antiguas eliminadas")
+
+
 def _on_job_error(event) -> None:
     logs.error("scheduler", "SYS-003", f"La tarea {event.job_id} falló: "
                f"{type(event.exception).__name__}: {str(event.exception)[:300]}")
@@ -144,6 +154,8 @@ def start_scheduler() -> None:
         _scheduler.add_job(_settings_sync_job, "interval", seconds=SETTINGS_SYNC_SECONDS,
                            id="settings_sync", replace_existing=True,
                            max_instances=1, coalesce=True)
+        _scheduler.add_job(_depurar_sesiones_job, "cron", hour=3, minute=15, id="depurar_sesiones",
+                           replace_existing=True, max_instances=1, coalesce=True)
         from apscheduler.events import EVENT_JOB_ERROR
         _scheduler.add_listener(_on_job_error, EVENT_JOB_ERROR)
         _scheduler.start()

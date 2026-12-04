@@ -21,6 +21,9 @@
       <h1 style="text-align:center; margin-bottom:.2rem;">{{ app_name }}</h1>
       <p class="muted" style="text-align:center; margin-top:0;">Intranet · Grupo COS — XM S.A. E.S.P.</p>
 
+      {% if aviso and not error %}
+      <div class="pill warn" role="status" style="display:block; text-align:center; margin:1rem 0; padding:.5rem;">{{ aviso }}</div>
+      {% endif %}
       {% if error %}
       <div class="pill crit" style="display:block; text-align:center; margin:1rem 0; padding:.5rem;">{{ error }}</div>
       {% endif %}

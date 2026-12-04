@@ -87,6 +87,10 @@ Fuente: `CODES` en `app/logs.py` (esta tabla debe coincidir). Código nuevo: agr
 | `AUTH-005` | Inicio de sesión | Informativo |
 | `AUTH-008` | Cuenta bloqueada por intentos fallidos de inicio de sesión | Si no fue el titular, puede ser un intento de adivinar la contraseña: revisar AUTH-001 de esa cuenta. Se desbloquea sola al vencer el tiempo o desde Usuarios → Desbloquear |
 | `AUTH-009` | Cuenta desbloqueada por un administrador | Informativo |
+| `AUTH-010` | Sesión cerrada por el usuario (Cerrar sesión) | Informativo |
+| `AUTH-011` | Sesión cerrada por inactividad | Informativo. El tiempo se ajusta en Configuración → Aplicación → Cierre de sesión |
+| `AUTH-012` | Sesión cerrada al cerrar la intranet o el navegador | Informativo. Se desactiva en Configuración → Aplicación → Cierre de sesión |
+| `AUTH-013` | Sesiones cerradas por desactivar, eliminar o cambiar la contraseña del usuario | Informativo |
 | `AUTH-007` | Envío doble rechazado (misma acción mientras la anterior seguía en proceso) | Normal si fue un doble clic; si se repite mucho del mismo usuario, revisar |
 | `AUTH-006` | Petición rechazada por protección CSRF | Si es un usuario real, que recargue la página; si se repite desde otro sitio, puede ser un intento de ataque |
 | `AUTH-003` | Acceso denegado por rol o permiso | Si no es un error de navegación, revisar quién intentó y por qué; los permisos se ajustan en Administración → Roles y permisos |
@@ -134,7 +138,7 @@ Fuente: `CODES` en `app/logs.py` (esta tabla debe coincidir). Código nuevo: agr
 | Error no controlado en una petición (el usuario ve la referencia) | `SYS-500` |
 | Scheduler sin iniciar · tarea programada con error | `SYS-002` · `SYS-003` |
 | Recarga, rechazo o fallo de lectura de la configuración | `CFG-001` · `CFG-002` · `CFG-003` |
-| Login fallido · sin administradores activos · acceso denegado por rol o permiso · sin Superadministrador activo · inicio de sesión · CSRF · envío doble · cuenta bloqueada · cuenta desbloqueada | `AUTH-001` · `AUTH-002` · `AUTH-003` · `AUTH-004` · `AUTH-005` · `AUTH-006` · `AUTH-007` · `AUTH-008` · `AUTH-009` |
+| Login fallido · sin administradores activos · acceso denegado por rol o permiso · sin Superadministrador activo · inicio de sesión · CSRF · envío doble · cuenta bloqueada · cuenta desbloqueada · cierre de sesión (salida, inactividad, navegador cerrado, usuario desactivado) | `AUTH-001` · `AUTH-002` · `AUTH-003` · `AUTH-004` · `AUTH-005` · `AUTH-006` · `AUTH-007` · `AUTH-008` · `AUTH-009` · `AUTH-010` · `AUTH-011` · `AUTH-012` · `AUTH-013` |
 | Cada correo: enviado, mockup o error · mailing repetido rechazado | `MAIL-001` · `MAIL-002` · `MAIL-003` · `MAIL-016` |
 | Prueba de conexión SMTP: correcta o fallida | `MAIL-017` · `MAIL-018` |
 | Correo diario: pausado, sin destinatarios, destinatarios inactivos, sin eventos hoy, enviado a mano, ya enviado por otra instancia, reprogramado | `MAIL-010` · `MAIL-011` · `MAIL-012` · `MAIL-013` · `MAIL-014` · `MAIL-015` · `MAIL-019` |

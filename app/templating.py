@@ -8,6 +8,7 @@ from fastapi.templating import Jinja2Templates
 from . import appsettings, permisos
 from .auth import PASSWORD_RULES
 from .models import User
+from .sesiones import PULSO_SEGUNDOS
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 
@@ -141,6 +142,12 @@ def render(request: Request, template: str, user: Optional[User] = None, **ctx):
         "rol_nombre": permisos.nombre(user.rol_id) if user is not None else "",
         "pass_rules": PASSWORD_RULES,
         "csrf_token": csrf_token(request),
+        "sesion_pulso": PULSO_SEGUNDOS,
     }
     base.update(ctx)
-    return templates.TemplateResponse(request, template, base)
+    resp = templates.TemplateResponse(request, template, base)
+    if user is not None:
+        # Páginas con datos del usuario: el navegador no las guarda ni las muestra
+        # desde la caché (ni con "Atrás" tras cerrar sesión, ni al restaurar pestañas).
+        resp.headers["Cache-Control"] = "no-store"
+    return resp

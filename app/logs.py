@@ -68,6 +68,11 @@ CODES = {
                  "Si no fue el titular, puede ser un intento de adivinar la contraseña: revisar AUTH-001 "
                  "de esa cuenta. Se desbloquea sola al vencer el tiempo o desde Usuarios → Desbloquear"),
     "AUTH-009": ("Cuenta desbloqueada por un administrador", ""),
+    "AUTH-010": ("Sesión cerrada por el usuario (Cerrar sesión)", ""),
+    "AUTH-011": ("Sesión cerrada por inactividad", "Informativo. El tiempo se ajusta en Configuración → Sesión y seguridad"),
+    "AUTH-012": ("Sesión cerrada al cerrar la intranet o el navegador",
+                 "Informativo. Se desactiva en Configuración → Sesión y seguridad"),
+    "AUTH-013": ("Sesiones cerradas por desactivar, eliminar o cambiar la contraseña del usuario", ""),
     "AUTH-006": ("Petición rechazada por protección CSRF",
                  "Si es un usuario real, que recargue la página; si se repite desde otro sitio, puede ser un intento de ataque"),
     "AUTH-003": ("Acceso denegado por rol o permiso",
@@ -126,6 +131,9 @@ CODES = {
     "KB-003": ("Documentos restaurados", ""),
     "CAL-001": ("Hitos del calendario eliminados", ""),
     "CAL-002": ("Hitos del calendario restaurados", ""),
+    "CAL-003": ("Enlace público del calendario activado", "Quien tenga el enlace ve el calendario sin iniciar sesión"),
+    "CAL-004": ("Enlace público del calendario desactivado", ""),
+    "CAL-005": ("Enlace público del calendario regenerado", "El enlace anterior dejó de funcionar: compartir el nuevo"),
     "KB-001": ("Documento indexado sin embeddings",
                "Cuando OpenAI responda, usar Reindexar en Admin → Base de conocimiento"),
 }

@@ -304,3 +304,22 @@ class KBArchivo(SQLModel, table=True):
     arc_tamano: int = 0
     arc_contenido: bytes = Field(sa_column=Column(LargeBinary().with_variant(LONGBLOB(), "mysql"), nullable=False))
     arc_creado: datetime = _dt()
+
+
+class SesionUsuario(SQLModel, table=True):
+    """Sesión de inicio real, del lado del servidor (tarea 1962). La cookie solo
+    guarda un identificador aleatorio; aquí se guarda su huella SHA-256. Cerrar
+    sesión, la inactividad o cerrar todas las pestañas la marcan como cerrada y
+    esa cookie deja de servir aunque alguien la copie (ver app/sesiones.py)."""
+    __tablename__ = "tbl_sesion"
+
+    ses_id: str = Field(primary_key=True, max_length=64)
+    ses_usuario_id: int = Field(foreign_key="users.id", index=True)
+    ses_creada_at: datetime = _dt()
+    ses_actividad_at: datetime = _dt()
+    ses_pulso_at: datetime = _dt()
+    ses_cierre_pendiente_at: Optional[datetime] = Field(default=None, sa_column=Column(DateTime, nullable=True))
+    ses_cerrada_at: Optional[datetime] = Field(default=None, sa_column=Column(DateTime, nullable=True, index=True))
+    ses_motivo: Optional[str] = Field(default=None, max_length=30)
+    ses_ip: str = Field(default="", max_length=45)
+    ses_agente: str = Field(default="", max_length=200)

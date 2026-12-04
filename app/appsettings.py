@@ -148,6 +148,12 @@ CATALOG: Dict[str, Tuple[Callable[[str], bool], str]] = {
     # Bloqueo de inicio de sesión (Configuración → Aplicación)
     "login_intentos_max": (_int_range(3, 20), "entero 3-20"),
     "login_bloqueo_minutos": (_int_range(1, 1440), "entero 1-1440"),
+    # Cierre de sesión (app/sesiones.py)
+    "sesion_inactividad_minutos": (_int_range(5, 720), "entero 5-720"),
+    "sesion_cerrar_con_navegador": (_bool, "true | false"),
+    # Enlace público del calendario (pages.calendario_publico)
+    "calendario_publico_activo": (_bool, "true | false"),
+    "calendario_publico_clave": (_text, "texto (lo genera la app)"),
     # Límites de uso (Configuración → Límites de uso)
     "asistente_max_caracteres": (_int_range(200, 50000), "entero 200-50000"),
     "riesgo_min_palabras": (_int_range(1, 50), "entero 1-50"),

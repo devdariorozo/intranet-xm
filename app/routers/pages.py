@@ -111,6 +111,87 @@ def calendar_html(year: int | None = None, month: int | None = None,
     return HTMLResponse(render_html_month(events, y, m))
 
 
+# --------------------------------------------------------------------------- #
+# Calendario público (tarea 1962): solo lectura, sin iniciar sesión, para el
+# cliente externo. Aprobado por el Coordinador de Desarrollo el 03/12/2026.
+# --------------------------------------------------------------------------- #
+_PUBLICO_LIMITE = 60                      # peticiones por minuto por IP
+_publico_visitas: dict = {}
+
+
+def _publico_permitido(ip: str) -> bool:
+    """Límite básico por IP (en memoria, por réplica)."""
+    import time
+    ahora = time.monotonic()
+    ventana = [t for t in _publico_visitas.get(ip, []) if ahora - t < 60]
+    if len(ventana) >= _PUBLICO_LIMITE:
+        _publico_visitas[ip] = ventana
+        return False
+    ventana.append(ahora)
+    _publico_visitas[ip] = ventana
+    if len(_publico_visitas) > 5000:      # no crecer sin control
+        _publico_visitas.clear()
+    return True
+
+
+def clave_publica_valida(clave: str) -> bool:
+    import hmac
+    real = appsettings.get("calendario_publico_clave") or ""
+    return bool(real) and appsettings.get_bool("calendario_publico_activo") and \
+        hmac.compare_digest(clave.encode("utf-8"), real.encode("utf-8"))
+
+
+@router.get("/calendario/publico/{clave}", include_in_schema=False)
+def calendario_publico(request: Request, clave: str, year: int | None = None, month: int | None = None,
+                       vista: str = "mes", session: Session = Depends(get_session)):
+    """Calendario de solo lectura para quien tenga el enlace: mes en cuadrícula o
+    lista. Sin menú, sin datos de usuarios y sin acciones. Enlace desactivado o
+    clave inválida = 404 genérico."""
+    from html import escape
+    from urllib.parse import urlencode
+    from ..models import now
+    from ..services.calendar_export import render_html, render_html_month
+    cab = {"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store",
+           "Referrer-Policy": "no-referrer"}
+    ip = request.client.host if request.client else ""
+    if not _publico_permitido(ip):
+        return HTMLResponse("Demasiadas solicitudes. Intenta de nuevo en un minuto.", status_code=429, headers=cab)
+    if not clave_publica_valida(clave):
+        return HTMLResponse("No encontrado", status_code=404, headers=cab)
+    ref = now().date()
+    y = year if year and 2000 <= year <= 2100 else ref.year
+    m = month if month and 1 <= month <= 12 else ref.month
+    vista = "lista" if vista == "lista" else "mes"
+    first = date(y, m, 1)
+    last = date(y + (m // 12), (m % 12) + 1, 1) - timedelta(days=1)
+    events = session.exec(
+        eventos_vigentes().where(CalendarEvent.event_date >= first, CalendarEvent.event_date <= last)
+        .order_by(CalendarEvent.event_date, CalendarEvent.event_time)).all()
+    py, pm = (y - 1, 12) if m == 1 else (y, m - 1)
+    ny, nm = (y + 1, 1) if m == 12 else (y, m + 1)
+
+    def url(yy, mm, vv):
+        return f"/calendario/publico/{escape(clave)}?" + urlencode({"year": yy, "month": mm, "vista": vv})
+    btn = ("display:inline-block;padding:6px 12px;border:1px solid #e6e2e2;border-radius:8px;"
+           "color:#1f2937;text-decoration:none;font-size:13px;margin:0 6px 6px 0;background:#fff;")
+    activo = btn + "background:#ca272e;color:#fff;border-color:#ca272e;"
+    nav = (f"<nav aria-label='Navegación del calendario' style='margin:0 0 12px;'>"
+           f"<a style='{btn}' href='{url(py, pm, vista)}'>← {_MONTHS[pm]}</a>"
+           f"<a style='{btn}' href='{url(ref.year, ref.month, vista)}'>Hoy</a>"
+           f"<a style='{btn}' href='{url(ny, nm, vista)}'>{_MONTHS[nm]} →</a>"
+           f"<span style='display:inline-block;width:12px;'></span>"
+           f"<a style='{activo if vista == 'mes' else btn}' href='{url(y, m, 'mes')}'>Mes</a>"
+           f"<a style='{activo if vista == 'lista' else btn}' href='{url(y, m, 'lista')}'>Lista</a>"
+           f"</nav>")
+    if vista == "lista":
+        html = render_html(events, f"Calendario — {_MONTHS[m]} {y}", cabecera_html=nav)
+    else:
+        html = render_html_month(events, y, m, cabecera_html=nav)
+    html = html.replace("<head>", "<head><meta name='robots' content='noindex, nofollow'>"
+                        f"<title>Calendario {_MONTHS[m]} {y} · {escape(appsettings.get('app_name') or '')}</title>", 1)
+    return HTMLResponse(html, headers=cab)
+
+
 _MONTHS = ["", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio",
            "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
 

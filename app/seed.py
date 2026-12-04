@@ -51,6 +51,19 @@ def ensure_secret_key(session: Session) -> None:
         logs.info("seed", "SYS-001", "secret_key generada")
 
 
+def ensure_calendario_publico_clave(session: Session) -> None:
+    """Clave del enlace público del calendario: se genera si está vacía (tarea 1962)."""
+    row = session.get(Setting, "calendario_publico_clave")
+    if row is not None and not (row.value or "").strip():
+        from . import auditoria
+        auditoria.registrar(session, "calendario_publico_clave", "", "generada", None, "sistema")
+        row.value = secrets.token_urlsafe(24)
+        row.updated_at = now()
+        session.add(row)
+        session.commit()
+        logs.info("seed", "SYS-001", "Clave del enlace público del calendario generada")
+
+
 def check_admins(session: Session) -> None:
     """El acceso vive solo en la tabla `users`: la app no crea administradores.
     Si no hay ninguno activo, lo avisa en el log (ver docs/Autenticacion-y-sesion.md)."""
@@ -81,6 +94,7 @@ def seed_collaborators(session: Session) -> None:
 def seed() -> None:
     with new_session() as session:
         ensure_secret_key(session)
+        ensure_calendario_publico_clave(session)
         check_admins(session)
         seed_collaborators(session)
 

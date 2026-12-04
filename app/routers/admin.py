@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from fastapi.responses import RedirectResponse, HTMLResponse, Response
 from sqlmodel import Session, select
 
-from .. import appsettings, logs, permisos
+from .. import appsettings, logs, permisos, sesiones
 from ..auth import (es_ultimo_superadmin, permiso, puede_editar_rol, exigir_administrable, hash_password,
                     puede_administrar, puede_asignar_rol,
                     permiso_alguno, require_superadmin, roles_asignables, validate_password, desbloquear)
@@ -178,6 +178,7 @@ def users_reset(uid: int, password: str = Form(""),
     session.add(u)
     session.commit()
     logs.info("usuarios", "USR-003", f"Usuario {user.id} asignó una contraseña nueva al usuario {u.id}")
+    sesiones.cerrar_de_usuario(session, u.id, "contrasena_restablecida")   # la contraseña anterior deja de servir
     return _ok(f"Contraseña de {u.full_name or u.email} actualizada. Compártela por un canal seguro "
                "y pídele cambiarla en su Perfil.")
 
@@ -270,6 +271,8 @@ def users_toggle(uid: int, user: User = Depends(permiso("admin_usuarios", "edita
     session.add(u)
     session.commit()
     logs.info("usuarios", "USR-004", f"Usuario {user.id} {'activó' if u.is_active else 'desactivó'} al usuario {u.id}")
+    if not u.is_active:
+        sesiones.cerrar_de_usuario(session, u.id, "usuario_inactivo")
     return _ok(f"{u.full_name or u.email}: acceso {'activado: ya puede ingresar' if u.is_active else 'desactivado: ya no puede ingresar'}")
 
 
@@ -300,6 +303,7 @@ def users_delete(uid: int, user: User = Depends(permiso("admin_usuarios", "elimi
     session.add(u)
     session.commit()
     logs.info("usuarios", "USR-001", f"Usuario {user.id} eliminó (borrado lógico) al usuario {u.id}")
+    sesiones.cerrar_de_usuario(session, u.id, "usuario_eliminado")
     if permisos.es_superadmin(user.rol_id):
         return _ok(f"{u.full_name or u.email} fue eliminado. Puedes restaurarlo desde “Eliminados”.")
     return _ok(f"{u.full_name or u.email} fue eliminado.")
@@ -347,6 +351,9 @@ def _contexto_calendario(session: Session, user: User, eliminados: int = 0) -> d
                 eliminados=bool(eliminados and es_super), borrados=borrados,
                 cats=list(EventCategory), mails=mails, active_users=active_users,
                 today=now().date().isoformat(),
+                publico={"activo": appsettings.get_bool("calendario_publico_activo"),
+                         "url": (appsettings.get("base_url") or "").rstrip("/")
+                         + "/calendario/publico/" + (appsettings.get("calendario_publico_clave") or "")},
                 mailing_daily_enabled=appsettings.get_bool("mailing_daily_enabled"),
                 daily_ids=set(appsettings.get_ids("mailing_daily_recipients")),
                 mailing_subject=appsettings.get("mailing_subject"),
@@ -363,6 +370,31 @@ def cal_admin(request: Request, eliminados: int = 0,
               user: User = Depends(permiso("admin_calendario", "ver")),
               session: Session = Depends(get_session)):
     return render(request, "admin/calendar_admin.html", **_contexto_calendario(session, user, eliminados))
+
+
+@router.post("/calendario/publico")
+def cal_publico(accion: str = Form(""), user: User = Depends(permiso("admin_calendario", "editar")),
+                session: Session = Depends(get_session)):
+    """Enlace público del calendario (solo lectura, sin sesión): activar,
+    desactivar o regenerar (el enlace anterior deja de funcionar). Queda en el
+    historial de configuración y en el log."""
+    import secrets as _secrets
+    destino = "/admin/calendario?{}#enlace-publico"
+    if accion == "activar":
+        _set_setting(session, "calendario_publico_activo", "true", user.id)
+        msg, codigo = "Enlace público activado: quien lo tenga puede ver el calendario sin iniciar sesión", "CAL-003"
+    elif accion == "desactivar":
+        _set_setting(session, "calendario_publico_activo", "false", user.id)
+        msg, codigo = "Enlace público desactivado: ya nadie puede verlo", "CAL-004"
+    elif accion == "regenerar":
+        _set_setting(session, "calendario_publico_clave", _secrets.token_urlsafe(24), user.id)
+        msg, codigo = "Enlace público regenerado: el anterior dejó de funcionar", "CAL-005"
+    else:
+        return RedirectResponse(destino.format("err=" + quote("Acción no válida")), status_code=303)
+    session.commit()
+    appsettings.load(session)
+    logs.info("calendario", codigo, f"Usuario {user.id}: {msg}")
+    return RedirectResponse(destino.format("ok=" + quote(msg)), status_code=303)
 
 
 @router.post("/calendario/crear")
@@ -1158,6 +1190,8 @@ def settings_admin(request: Request, user: User = Depends(permiso_alguno(("admin
 def settings_save(app_name: str = Form(""), base_url: str = Form(""),
                   app_env: str = Form("development"),
                   login_intentos_max: str = Form(""), login_bloqueo_minutos: str = Form(""),
+                  sesion_inactividad_minutos: str = Form(""),
+                  sesion_cerrar_con_navegador: list[str] = Form(default=[]),
                   user: User = Depends(permiso("admin_config", "editar")),
                   session: Session = Depends(get_session)):
     """Card Aplicación (cada card guarda lo suyo: Correo e IA tienen su ruta).
@@ -1165,7 +1199,8 @@ def settings_save(app_name: str = Form(""), base_url: str = Form(""),
     Calendario y mailing."""
     bloqueo = {}
     for clave, etiqueta, v in (("login_intentos_max", "intentos fallidos permitidos", login_intentos_max),
-                               ("login_bloqueo_minutos", "minutos de bloqueo", login_bloqueo_minutos)):
+                               ("login_bloqueo_minutos", "minutos de bloqueo", login_bloqueo_minutos),
+                               ("sesion_inactividad_minutos", "minutos de inactividad", sesion_inactividad_minutos)):
         v = _numero(v)
         if not v:                               # vacío = conserva el valor actual
             continue
@@ -1180,6 +1215,9 @@ def settings_save(app_name: str = Form(""), base_url: str = Form(""),
     _set_setting(session, "app_env", app_env.strip(), user.id)
     for clave, v in bloqueo.items():
         _set_setting(session, clave, v, user.id)
+    if sesion_cerrar_con_navegador:             # casilla: "false" oculto + "true" si está marcada
+        _set_setting(session, "sesion_cerrar_con_navegador",
+                     "true" if "true" in sesion_cerrar_con_navegador else "false", user.id)
     session.commit()
     appsettings.load(session)
     from ..templating import templates

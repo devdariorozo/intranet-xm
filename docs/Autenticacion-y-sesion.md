@@ -1,6 +1,6 @@
 # Autenticación y sesión
 
-Ingreso con correo y contraseña, sesión por cookie firmada y control de acceso por rol.
+Ingreso con correo y contraseña, sesión del lado del servidor (cookie de sesión del navegador con un identificador) y control de acceso por rol.
 
 ## Rutas
 
@@ -8,16 +8,18 @@ Ingreso con correo y contraseña, sesión por cookie firmada y control de acceso
 |---|---|---|---|
 | GET | `/login` | Público | Formulario de ingreso |
 | POST | `/login` | Público | Valida credenciales; si son correctas, crea la sesión y redirige a `/` (303). Si no, vuelve al formulario con "Correo o contraseña incorrectos." Si la cuenta está bloqueada por intentos fallidos: "Demasiados intentos fallidos. Intenta de nuevo en N minutos." |
-| GET | `/logout` | Público | Cierra la sesión y redirige a `/login` |
+| GET | `/logout` | Público | Cierra la sesión **en el servidor** (esa cookie no vuelve a servir) y redirige a `/login` |
+| POST | `/sesion/pulso` | Con sesión | Señal de una pestaña abierta (`static/js/sesion.js`, cada 60 s). No cuenta como actividad. 401 + `{"login": ...}` si la sesión ya terminó |
+| POST | `/sesion/cerrando` | Con sesión | Aviso de que una pestaña se cerró o salió de la página (`navigator.sendBeacon`). 204 |
 | POST | `/theme` | Con sesión | Guarda el tema del usuario (`system`, `light`, `dark`) |
 | GET | `/health` | Público | `{"status": "ok", "app": ...}` para el healthcheck de Docker/Kubernetes |
 
 ## Flujo
 
 1. `authenticate()` (`app/auth.py`) busca el usuario por correo en minúsculas, exige `is_active` y verifica el hash bcrypt (máximo 72 bytes).
-2. Si es válido, actualiza `last_login`, pone en 0 el contador de intentos fallidos y guarda `user_id` en la sesión.
+2. Si es válido, actualiza `last_login`, pone en 0 el contador de intentos fallidos y abre una sesión en `tbl_sesion` (`app/sesiones.py`): la cookie guarda `user_id` y un identificador aleatorio nuevo; la tabla, su huella SHA-256.
 3. Cada ruta protegida usa una dependencia:
-   - `require_user`: sin sesión o usuario inactivo → 401 → el manejador redirige a `/login`.
+   - `require_user`: sin sesión, sesión cerrada o vencida (ver [Cierre de sesión](#cierre-de-sesión-04122026)) o usuario inactivo → 401 → el manejador redirige a `/login` (con `?motivo=` si acaba de vencer, para mostrar el aviso).
    - `permiso(modulo, accion)`: exige ese permiso del rol en la matriz de [Roles y permisos](Roles-y-permisos.md) (Panel, Logs y cada vista del menú); si no → 403 y queda en el log (`AUTH-003`).
    - `require_superadmin`: exige el rol 1 (`superadmin`); solo en `POST /admin/usuarios/restaurar`, `/admin/calendario/restaurar` y `/admin/kb/restaurar` (herramienta interna de ver y restaurar lo eliminado). Si no → 403 y queda en el log (`AUTH-003`). Las cards de Configuración se rigen por su permiso en la matriz.
    - En las rutas de usuarios, además, `exigir_administrable` aplica la [jerarquía por id](#roles-jerarquía-por-id).
@@ -68,9 +70,30 @@ Reglas (desde el 25/11/2026):
 | Aspecto | Valor |
 |---|---|
 | Firma | `itsdangerous` con la `secret_key` de la tabla `settings` (se genera sola en el primer arranque) |
-| Duración | 14 días |
+| Duración | Cookie de sesión del navegador (sin `Max-Age`): se borra al cerrar el navegador. La vigencia real la controla el servidor (`tbl_sesion`) |
 | Cookie | `session`, `httponly`, `samesite=lax` |
 | `secure` | Solo si `app_env` no es `development`/`dev`/`local`: en QA/PRO la app debe ir detrás de HTTPS |
+
+### Cierre de sesión (04/12/2026)
+
+Hallazgo del cliente (03/12): al cerrar la pestaña o el navegador, o al apagar el equipo, la sesión seguía abierta al volver. **Causa:** la sesión vivía solo en una cookie firmada con `Max-Age` de 14 días, que el navegador conservaba aunque se cerrara, y "Cerrar sesión" solo la borraba de ese navegador (una copia seguía sirviendo). No era caché del navegador.
+
+Ahora (`app/sesiones.py`, tabla `tbl_sesion`, `static/js/sesion.js`):
+
+| Caso | Qué pasa |
+|---|---|
+| Cerrar sesión | Se marca cerrada en el servidor (`AUTH-010`): esa cookie no vuelve a servir, aunque alguien la haya copiado |
+| Sin acciones del usuario | A los `sesion_inactividad_minutos` (por defecto 30) se cierra (`AUTH-011`): "Tu sesión se cerró por inactividad" |
+| Cerrar la pestaña (si era la última), el navegador o apagar/suspender el equipo | Con `sesion_cerrar_con_navegador = true`: cada pestaña abierta envía un pulso cada 60 s; al cerrarse avisa con `sendBeacon`. Si en 15 s no llega otra señal (recarga, otra página u otra pestaña abierta) o pasan 3 min sin pulsos, se cierra (`AUTH-012`). Además la cookie, al ser de sesión, desaparece al cerrar el navegador |
+| Varias pestañas abiertas | Cerrar una no cierra la sesión: las demás responden al aviso (`BroadcastChannel`) |
+| Desactivar, eliminar o restablecer la contraseña de un usuario | Se cierran todas sus sesiones abiertas (`AUTH-013`) |
+
+- El pulso **no** cuenta como actividad: una pestaña abierta sin uso igual vence por inactividad.
+- Las páginas con sesión se envían con `Cache-Control: no-store`: "Atrás" después de salir no muestra datos guardados.
+- Configuración → Aplicación, bloque "Cierre de sesión": minutos de inactividad (5–720) y la casilla de cierre al cerrar la intranet o el navegador.
+- Las sesiones cerradas se borran a los 30 días (tarea programada 03:15).
+- Al desplegar esta versión, las sesiones anteriores dejan de servir: todos ingresan una vez de nuevo.
+- En celulares, si el navegador queda en segundo plano más de 3 minutos, puede pedir ingresar de nuevo (el sistema operativo detiene las pestañas).
 
 ## Política de contraseñas
 
@@ -117,6 +140,6 @@ Solo si nadie con rol admin o superadmin puede ingresar. La contraseña nunca se
 
 ## Observaciones
 
-- No hay bloqueo por intentos fallidos ni límite de peticiones en `/login`.
+- No hay límite de peticiones en `/login` (sí bloqueo por intentos fallidos por cuenta).
 - Cambiar la `secret_key` en `settings` invalida todas las sesiones abiertas.
 - `/docs` y `/openapi.json` (Swagger de FastAPI) quedan expuestos sin sesión porque no se desactivaron.

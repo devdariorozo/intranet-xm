@@ -118,20 +118,26 @@ def desbloquear(user: User) -> None:
     user.login_fallidos, user.login_bloqueado_hasta = 0, None
 
 
-def login_session(request: Request, user: User) -> None:
-    request.session[SESSION_USER_KEY] = user.id
+def login_session(request: Request, user: User, session: Session) -> None:
+    """Abre una sesión nueva en el servidor (app/sesiones.py)."""
+    from . import sesiones
+    sesiones.abrir(request, session, user.id)
 
 
-def logout_session(request: Request) -> None:
-    request.session.pop(SESSION_USER_KEY, None)
+def logout_session(request: Request, session: Session) -> None:
+    """Cierra la sesión en el servidor: esa cookie no vuelve a servir."""
+    from . import sesiones
+    sesiones.cerrar(request, session, "salida")
 
 
 def get_current_user(
     request: Request,
     session: Session = Depends(get_session),
 ) -> Optional[User]:
-    """Usuario actual o None (no lanza). Útil para vistas públicas."""
-    uid = request.session.get(SESSION_USER_KEY)
+    """Usuario actual o None (no lanza). Útil para vistas públicas. No cuenta
+    como actividad del usuario."""
+    from . import sesiones
+    uid = sesiones.validar(request, session, actividad=False)
     if not uid:
         return None
     return session.get(User, uid)
@@ -141,8 +147,10 @@ def require_user(
     request: Request,
     session: Session = Depends(get_session),
 ) -> User:
-    """Exige sesión activa; redirige vía excepción 401 -> manejada a /login."""
-    uid = request.session.get(SESSION_USER_KEY)
+    """Exige sesión vigente (no cerrada, ni inactiva, ni con el navegador
+    cerrado); si no, 401 -> /login con el motivo."""
+    from . import sesiones
+    uid = sesiones.validar(request, session, actividad=True)
     user = session.get(User, uid) if uid else None
     if not user or not user.is_active or user.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="No autenticado")

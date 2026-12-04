@@ -18,6 +18,9 @@ from urllib.parse import quote, urlparse
 
 AVISO = "Tu solicitud anterior todavía se está procesando. Espera a que termine antes de repetirla."
 _en_proceso: set = set()
+# Señales automáticas de la pestaña (app/sesiones.py): no son acciones del usuario
+# y varias pestañas las mandan a la vez; nunca se rechazan como "dobles".
+EXENTAS = ("/sesion/pulso", "/sesion/cerrando")
 
 
 class AntiDobleEnvioMiddleware:
@@ -25,7 +28,7 @@ class AntiDobleEnvioMiddleware:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope["method"] != "POST":
+        if scope["type"] != "http" or scope["method"] != "POST" or scope.get("path") in EXENTAS:
             return await self.app(scope, receive, send)
         session = scope.get("session") or {}
         uid = session.get("user_id")

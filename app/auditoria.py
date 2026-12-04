@@ -16,7 +16,7 @@ from typing import Optional
 
 from sqlmodel import Session, select
 
-SECRETAS = {"smtp_password", "ai_api_key", "secret_key", "superadmin_password"}
+SECRETAS = {"smtp_password", "ai_api_key", "secret_key", "superadmin_password", "calendario_publico_clave"}
 
 
 def _mostrar(clave: str, valor: Optional[str]) -> Optional[str]:
